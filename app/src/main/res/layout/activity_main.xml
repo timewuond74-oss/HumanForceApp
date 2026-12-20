@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F4F6F9"
+    android:layoutDirection="rtl">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="نظام إدارة القوة البشرية"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:textColor="#1B365D"
+            android:gravity="center"
+            android:layout_marginBottom="10dp" />
+
+        <!-- ComboBox1: اختيار الشيت -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="اختر الشيت (القسم):"
+            android:textStyle="bold"
+            android:textColor="#333333" />
+
+        <Spinner
+            android:id="@+id/comboBox1"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="@android:drawable/btn_dropdown"
+            android:layout_marginBottom="10dp" />
+
+        <!-- حقل البحث السريع -->
+        <EditText
+            android:id="@+id/etSearchQuery"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:hint="اكتب الرقم العسكري أو الاسم الرباعي للبحث..."
+            android:background="@android:drawable/edit_text"
+            android:padding="10dp"
+            android:layout_marginBottom="8dp" />
+
+        <!-- CommandButtons 1 to 4 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:weightSum="4"
+            android:layout_marginBottom="12dp">
+
+            <Button
+                android:id="@+id/commandButton1"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="إضافة"
+                android:textSize="13sp"
+                android:backgroundTint="#2E7D32"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/commandButton2"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="تعديل"
+                android:textSize="13sp"
+                android:backgroundTint="#1565C0"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/commandButton3"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="حذف"
+                android:textSize="13sp"
+                android:backgroundTint="#C62828"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="4dp" />
+
+            <Button
+                android:id="@+id/commandButton4"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="بحث شامل"
+                android:textSize="12sp"
+                android:backgroundTint="#EF6C00"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <!-- TextBox 10:18 (عناوين الأعمدة غير قابلة للتعديل) + TextBox 1:9 (البيانات) -->
+        <!-- صف 1 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox10" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox1" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 2 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox11" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox2" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 3 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox12" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox3" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 4 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox13" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox4" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 5 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox14" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox5" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 6 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox15" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox6" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 7 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox16" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox7" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 8 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="4dp">
+            <EditText android:id="@+id/textBox17" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox8" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+        <!-- صف 9 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="12dp">
+            <EditText android:id="@+id/textBox18" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#1B365D" android:textStyle="bold" android:textSize="12sp" android:background="#E0E6ED" android:padding="6dp" android:layout_marginEnd="4dp" />
+            <EditText android:id="@+id/textBox9" android:layout_width="0dp" android:layout_height="42dp" android:layout_weight="0.6" android:textSize="13sp" android:background="@android:drawable/edit_text" android:padding="6dp" />
+        </LinearLayout>
+
+        <!-- ListBox2: عناوين أعمدة الشيت المختار -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="عناوين الأعمدة (ListBox2):"
+            android:textStyle="bold"
+            android:textColor="#1B365D"
+            android:layout_marginBottom="4dp" />
+
+        <ListView
+            android:id="@+id/listBox2"
+            android:layout_width="match_parent"
+            android:layout_height="55dp"
+            android:background="#D9E2EC"
+            android:layout_marginBottom="10dp" />
+
+        <!-- ListBox1: بيانات الشيت (آخر 4 صفوف أو نتائج البحث الملونة) -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="السجلات ونتائج البحث (ListBox1) - انقر على صف لتعديله أو حذفه:"
+            android:textStyle="bold"
+            android:textColor="#1B365D"
+            android:layout_marginBottom="4dp" />
+
+        <ListView
+            android:id="@+id/listBox1"
+            android:layout_width="match_parent"
+            android:layout_height="240dp"
+            android:background="#FFFFFF"
+            android:divider="#CCCCCC"
+            android:dividerHeight="1dp" />
+
+    </LinearLayout>
+</ScrollView>

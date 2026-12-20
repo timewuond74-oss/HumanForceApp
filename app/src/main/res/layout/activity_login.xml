@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="24dp"
+    android:background="#F4F6F9"
+    android:layoutDirection="rtl">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="قاعدة بيانات القوة البشرية"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:textColor="#1B365D"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="تسجيل الدخول للنظام"
+        android:textSize="16sp"
+        android:textColor="#555555"
+        android:layout_marginBottom="24dp" />
+
+    <EditText
+        android:id="@+id/etUsername"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:hint="اسم المستخدم"
+        android:background="@android:drawable/edit_text"
+        android:padding="12dp"
+        android:inputType="text"
+        android:layout_marginBottom="12dp" />
+
+    <EditText
+        android:id="@+id/etPassword"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:hint="كلمة المرور"
+        android:background="@android:drawable/edit_text"
+        android:padding="12dp"
+        android:inputType="textPassword"
+        android:layout_marginBottom="20dp" />
+
+    <Button
+        android:id="@+id/btnLogin"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:text="دخول"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:backgroundTint="#1B365D"
+        android:textColor="#FFFFFF"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btnChangeCredentials"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="تغيير اسم المستخدم وكلمة المرور"
+        android:textSize="14sp"
+        android:backgroundTint="#4A6572"
+        android:textColor="#FFFFFF" />
+
+</LinearLayout>
