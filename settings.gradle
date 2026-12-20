@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "HumanForceApp"
-include  :app 
+include040042:app042n
