@@ -5,7 +5,7 @@
     android:minHeight="42dp"
     android:orientation="horizontal"
     android:gravity="center_vertical"
-    android:background="@drawable/bg_table_cell_border"
+    android:background="@drawable/bg_table_cell_black_border"
     android:layoutDirection="rtl">
 
     <TextView
@@ -22,7 +22,7 @@
     <View
         android:layout_width="1dp"
         android:layout_height="match_parent"
-        android:background="#94A3B8" />
+        android:background="#000000" />
 
     <TextView
         android:id="@+id/tvColMilitary"
@@ -38,7 +38,7 @@
     <View
         android:layout_width="1dp"
         android:layout_height="match_parent"
-        android:background="#94A3B8" />
+        android:background="#000000" />
 
     <TextView
         android:id="@+id/tvColRank"
@@ -53,7 +53,7 @@
     <View
         android:layout_width="1dp"
         android:layout_height="match_parent"
-        android:background="#94A3B8" />
+        android:background="#000000" />
 
     <TextView
         android:id="@+id/tvColName"
