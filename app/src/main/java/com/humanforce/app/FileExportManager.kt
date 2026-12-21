@@ -24,8 +24,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 object FileExportManager {
-
-    private const val APP_FOLDER = "قعدة بيانات القوة البشرية"
+    private const val APP_FOLDER = "HumanForce_Data"
 
     fun getAppSubFolder(context: Context, subFolder: String): File {
         val baseDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -52,9 +51,9 @@ object FileExportManager {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
             }
             val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
-                ?: throw Exception("تعذر إنجاء الملف في الواكرة")
+                ?: throw Exception("فشل إنشاء الملف في وحدة التخزين")
             val os = context.contentResolver.openOutputStream(uri)
-                ?: throw Exception("تعذر فتح مجرى التكتابة")
+                ?: throw Exception("فشل فتح مسار الكتابة للملف")
             Pair(os, "Documents/$APP_FOLDER/$subFolder/$fileName")
         } else {
             val folder = getAppSubFolder(context, subFolder)
@@ -65,10 +64,9 @@ object FileExportManager {
 
     fun exportToCsv(context: Context, sheetName: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
-        val stamp = SimpleDateFormat("yyyyMMdd_HHhmm", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val fileName = "${sheetName}_$stamp.csv"
         val (os, savedPath) = openExportStream(context, "Csv", fileName, "text/csv")
-
         os.use { out ->
             out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
             val sb = StringBuilder()
@@ -85,7 +83,7 @@ object FileExportManager {
 
     fun exportToExcelXlsx(context: Context, sheetName: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
-        val stamp = SimpleDateFormat("yyyyMMdd_HHhmm", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val fileName = "${sheetName}_$stamp.xlsx"
         val (os, savedPath) = openExportStream(
             context,
@@ -93,13 +91,11 @@ object FileExportManager {
             fileName,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
-
         val rows = mutableListOf<List<String>>()
         rows.add(headers)
         for (r in records) {
-            rows.add(listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.com9))
+            rows.add(listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9))
         }
-
         os.use { out ->
             writeMinimalXlsx(out, sheetName, rows)
         }
@@ -108,9 +104,9 @@ object FileExportManager {
 
     fun exportToPdf(context: Context, sheetName: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
-        val stamp = SimpleDateFormat("yyyyMMdd_HHhmm", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val fileName = "${sheetName}_$stamp.pdf"
-        val (os, savedPath) = openExportStream(context, "pdf", fileName, "application/pdf")
+        val (os, savedPath) = openExportStream(context, "Pdf", fileName, "application/pdf")
 
         val pdfDoc = PdfDocument()
         val pageWidth = 842
@@ -150,7 +146,7 @@ object FileExportManager {
         var canvas: Canvas = page.canvas
 
         fun drawPageHeader(c: Canvas): Float {
-            c.drawText("قاعدة بيانات القوة البشرية - كش؁ ($ssheetName)", pageWidth / 2f, 34f, titlePaint)
+            c.drawText("كشف بيانات القوى البشرية - ($sheetName)", pageWidth / 2f, 34f, titlePaint)
             val top = 48f
             val h = 26f
             c.drawRect(margin, top, pageWidth - margin, top + h, headerBgPaint)
@@ -179,7 +175,7 @@ object FileExportManager {
             if (idx % 2 == 1) {
                 canvas.drawRect(margin, y, pageWidth - margin, y + rowH, altRowPaint)
             }
-            val vals = listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.com9)
+            val vals = listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
             var rightX = pageWidth - margin
             for (i in 0 until 9) {
                 val colW = tableWidth * weights[i]
@@ -213,8 +209,8 @@ object FileExportManager {
                 ).joinToString("\t") { it.replace("\t", " ").replace("\n", " ") }
                 sb.append("REC\t").append(line).append("\n")
             }
-            val bytes = sb.toString().toByteArray(StandardCharsets.UTF_8)
 
+            val bytes = sb.toString().toByteArray(StandardCharsets.UTF_8)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/Backup"
                 val fileName = "HumanForce_AutoBackup.bak"
@@ -278,11 +274,10 @@ object FileExportManager {
     fun parseExcelXlsx(input: InputStream): List<List<String>> {
         val sharedStrings = mutableListOf<String>()
         var sheetXml = ""
-
         ZipInputStream(input).use { zis ->
             var entry: ZipEntry?
             while (zis.nextEntry.also { entry = it } != null) {
-                val name = entry!.name
+                val name = entry!!.name
                 val content = zis.readBytes().toString(StandardCharsets.UTF_8)
                 if (name == "xl/sharedStrings.xml") {
                     val regex = Regex("<t[^>]*>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
@@ -311,17 +306,16 @@ object FileExportManager {
                 val body = cellMatch.groupValues[2]
                 val isShared = attrs.contains("t=\"s\"")
                 val isInline = attrs.contains("t=\"inlineStr\"")
-
                 val value = when {
                     isShared -> {
-                        val idx = valRegex.find(body)?.groupValues?>[1]?.toIntOrNull() ?: -1
+                        val idx = valRegex.find(body)?.groupValues?.get(1)?.toIntOrNull() ?: -1
                         if (idx in sharedStrings.indices) sharedStrings[idx] else ""
                     }
                     isInline -> {
-                        unescapeXml(inlineRegex.find(body)?.groupValues?>[1] ?: "")
+                        unescapeXml(inlineRegex.find(body)?.groupValues?.get(1) ?: "")
                     }
                     else -> {
-                        unescapeXml(valRegex.find(body)?.groupValues?>[1] ?: "")
+                        unescapeXml(valRegex.find(body)?.groupValues?.get(1) ?: "")
                     }
                 }
                 cells.add(value)
@@ -385,7 +379,7 @@ object FileExportManager {
         os.flush()
     }
 
-    private fun escapeCsn(v: String): String {
+    private fun escapeCsv(v: String): String {
         val c = v.replace("\r", " ").replace("\n", " ")
         return if (c.contains(",") || c.contains("\"")) "\"${c.replace("\"", "\"\"")}\"" else c
     }

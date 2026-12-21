@@ -22,10 +22,10 @@ class LoginActivity : AppCompatActivity() {
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     val count = FileExportManager.restoreBackupFromStream(this, dbHelper, input)
-                    Toast.makeText(this, "تمت استعادة $count سجل وإعدادات الدخول بنجاح", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تمت استعادة $count سجل بنجاح", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(this, "تشل استعادة النسخة: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "فشل الاستعادة: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -53,14 +53,14 @@ class LoginActivity : AppCompatActivity() {
                 startActivity(Intent(this, MainActivity::class.java))
                 finish()
             } else {
-                Toast.makeText(this, "اسم الدستخدم أط كلمة المرور غير صحيحة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "اسم المستخدم أو كلمة المرور غير صحيحة", Toast.LENGTH_SHORT).show()
             }
         }
 
         btnChange.setOnClickListener { showChangeCredentialsDialog(prefs) }
 
         btnRestore.setOnClickListener {
-            Toast.makeText(this, "اختر ملف HumanForce_AutoBackup.bak من مجلد Backup", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "اختر ملف النسخ الاحتياطي HumanForce_AutoBackup.bak", Toast.LENGTH_LONG).show()
             restoreLauncher.launch(arrayOf("*/*"))
         }
     }
@@ -73,7 +73,6 @@ class LoginActivity : AppCompatActivity() {
         val oldPassEt = EditText(this).apply { hint = "كلمة المرور الحالية" }
         val newUserEt = EditText(this).apply { hint = "اسم المستخدم الجديد" }
         val newPassEt = EditText(this).apply { hint = "كلمة المرور الجديدة" }
-
         layout.addView(oldPassEt)
         layout.addView(newUserEt)
         layout.addView(newPassEt)
@@ -85,11 +84,10 @@ class LoginActivity : AppCompatActivity() {
                 val currentPass = prefs.getString("password", "1234")
                 val newUser = newUserEt.text.toString().trim()
                 val newPass = newPassEt.text.toString().trim()
-
                 if (oldPassEt.text.toString().trim() != currentPass) {
                     Toast.makeText(this, "كلمة المرور الحالية غير صحيحة", Toast.LENGTH_SHORT).show()
                 } else if (newUser.isEmpty() || newPass.isEmpty()) {
-                    Toast.makeText(this, "يرجى إيخال اسم المستخدم وكلمة المرور الجديدين", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "يرجى ملء جميع الحقول", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString("username", newUser).putString("password", newPass).apply()
                     Toast.makeText(this, "تم تحديث بيانات الدخول بنجاح", Toast.LENGTH_SHORT).show()
