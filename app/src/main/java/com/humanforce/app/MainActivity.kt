@@ -20,7 +20,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
@@ -137,8 +136,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinners() {
-        val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, SheetConfig.sheetNames)
-        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
+        val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, SheetConfig.sheetNames)
+        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
         comboBox1.adapter = sheetAdapter
 
         val sortOptions = listOf(
@@ -148,8 +147,8 @@ class MainActivity : AppCompatActivity() {
             "حسب الرتبة",
             "حسب الرقم العسكري"
         )
-        val sortAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, sortOptions)
-        sortAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
+        val sortAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, sortOptions)
+        sortAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
         spinnerSortOrder.adapter = sortAdapter
     }
 
@@ -232,8 +231,8 @@ class MainActivity : AppCompatActivity() {
             if (i < labelBoxes.size) labelBoxes[i].setText(headers[i])
         }
 
-        val filterAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, headers)
-        filterAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
+        val filterAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, headers)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
         spinnerFilterCol.adapter = filterAdapter
 
         clearInputs()
