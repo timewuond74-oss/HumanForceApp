@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#EEF2F7"
+    android:layoutDirection="rtl">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:padding="22dp">
+
+        <ImageView
+            android:layout_width="90dp"
+            android:layout_height="90dp"
+            android:src="@drawable/ic_logo_3d"
+            android:layout_marginBottom="10dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تفعيل ترخيص إدارة القوى البشرية"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#102A43"
+            android:gravity="center"
+            android:layout_marginBottom="12dp" />
+
+        <TextView
+            android:id="@+id/tvLicenseStatusDetails"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="جاري فحص حالة الترخيص..."
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:background="@drawable/bg_serial_bordered"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="معرّف هذا الجهاز (أرسله لمالك التطبيق لإصدار رمز التفعيل الخاص بهاتفك):"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#334155"
+            android:gravity="center"
+            android:layout_marginBottom="8dp" />
+
+        <TextView
+            android:id="@+id/tvDeviceIdValue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textIsSelectable="true"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A"
+            android:gravity="center"
+            android:background="@drawable/bg_input_attractive"
+            android:padding="12dp"
+            android:layout_marginBottom="10dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnCopyDeviceId"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:text="نسخ معرّف الجهاز"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:background="@drawable/btn_export_cyan"
+            android:textColor="#FFFFFF"
+            android:layout_marginBottom="18dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="رمز التفعيل أو التجديد:"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:textColor="#102A43"
+            android:gravity="center"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/etLicenseToken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minLines="3"
+            android:maxLines="5"
+            android:hint="الصق رمز الترخيص هنا..."
+            android:gravity="center"
+            android:textAlignment="center"
+            android:background="@drawable/bg_input_attractive"
+            android:padding="12dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A"
+            android:layout_marginBottom="14dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnActivateToken"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:text="تفعيل الرمز"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:background="@drawable/btn_add_custom"
+            android:textColor="#FFFFFF"
+            android:layout_marginBottom="10dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnContinueToApp"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="متابعة إلى التطبيق"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:background="@drawable/btn_blue_vibrant"
+            android:textColor="#FFFFFF" />
+
+    </LinearLayout>
+</ScrollView>
