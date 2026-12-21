@@ -19,6 +19,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -29,6 +30,8 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     private lateinit var dbHelper: DatabaseHelper
+    private lateinit var mainScrollView: ScrollView
+    private lateinit var btnScrollTop: Button
     private lateinit var comboBox1: Spinner
     private lateinit var ivSheetIcon: ImageView
     private lateinit var tvCurrentSheetBadge: TextView
@@ -45,6 +48,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etFilterValue: EditText
     private lateinit var btnApplyFilter: Button
     private lateinit var btnResetFilter: Button
+
+    private lateinit var tvHeaderCol1: TextView
+    private lateinit var tvHeaderCol2: TextView
+    private lateinit var tvHeaderCol3: TextView
+    private lateinit var tvHeaderCol4: TextView
 
     private lateinit var labelBoxes: List<EditText>
     private lateinit var inputBoxes: List<EditText>
@@ -147,6 +155,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
+        mainScrollView = findViewById(R.id.mainScrollView)
+        btnScrollTop = findViewById(R.id.btnScrollTop)
+
         comboBox1 = findViewById(R.id.comboBox1)
         ivSheetIcon = findViewById(R.id.ivSheetIcon)
         tvCurrentSheetBadge = findViewById(R.id.tvCurrentSheetBadge)
@@ -167,6 +178,11 @@ class MainActivity : AppCompatActivity() {
         btnImportData = findViewById(R.id.btnImportData)
         btnSavePdf = findViewById(R.id.btnSavePdf)
 
+        tvHeaderCol1 = findViewById(R.id.tvHeaderCol1)
+        tvHeaderCol2 = findViewById(R.id.tvHeaderCol2)
+        tvHeaderCol3 = findViewById(R.id.tvHeaderCol3)
+        tvHeaderCol4 = findViewById(R.id.tvHeaderCol4)
+
         listBox1 = findViewById(R.id.listBox1)
         tvListStatus = findViewById(R.id.tvListStatus)
 
@@ -185,7 +201,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSpinners() {
         val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_white_bold, SheetConfig.sheetNames)
-        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_white_bold)
+        sheetAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sheets_light)
         comboBox1.adapter = sheetAdapter
 
         val sortOptions = listOf(
@@ -196,11 +212,15 @@ class MainActivity : AppCompatActivity() {
             "حسب الرقم العسكري"
         )
         val sortAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, sortOptions)
-        sortAdapter.setDropDownViewResource(R.layout.spinner_sort_item_white_bold)
+        sortAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
         spinnerSortOrder.adapter = sortAdapter
     }
 
     private fun setupListeners() {
+        btnScrollTop.setOnClickListener {
+            mainScrollView.smoothScrollTo(0, 0)
+        }
+
         comboBox1.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selected = SheetConfig.sheetNames[position]
@@ -239,7 +259,8 @@ class MainActivity : AppCompatActivity() {
             runWithStoragePermission {
                 try {
                     val path = FileExportManager.exportToPdf(this, currentSheet, displayedRecords)
-                    Toast.makeText(this, "تم حفظ ملف PDF في:\n$path", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم حفظ ملف PDF في:
+$path", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "فشل حفظ PDF: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -297,8 +318,14 @@ class MainActivity : AppCompatActivity() {
         for (i in headers.indices) {
             if (i < labelBoxes.size) labelBoxes[i].setText(headers[i])
         }
+        if (headers.size >= 4) {
+            tvHeaderCol1.text = headers[0]
+            tvHeaderCol2.text = headers[1]
+            tvHeaderCol3.text = headers[2]
+            tvHeaderCol4.text = headers[3]
+        }
         val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
-        filterAdapter.setDropDownViewResource(R.layout.spinner_sort_item_white_bold)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
         spinnerFilterCol.adapter = filterAdapter
     }
 
@@ -357,19 +384,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val isOfficersOrSoldiers = (currentSheet == "الضباط" || currentSheet == "الأفراد")
         list = when (spinnerSortOrder.selectedItemPosition) {
             1 -> list.sortedBy { it.col4 }
             2 -> list.sortedByDescending { it.col4 }
-            3 -> list.sortedBy { it.col3 }
-            4 -> list.sortedBy { it.col2 }
+            3 -> list.sortedBy { if (isOfficersOrSoldiers) it.col2 else it.col3 }
+            4 -> list.sortedBy { if (isOfficersOrSoldiers) it.col3 else it.col2 }
             else -> list.sortedBy { it.col1.toIntOrNull() ?: 0 }
         }
 
         displayedRecords = list
+        clearInputs()
         refreshListView()
-        if (displayedRecords.isNotEmpty()) {
-            selectAndDisplayRecord(displayedRecords.first())
-        }
     }
 
     private fun handleGlobalSearch() {
@@ -396,13 +422,17 @@ class MainActivity : AppCompatActivity() {
         listBox1.adapter = RecordAdapter(displayedRecords)
     }
 
+    private fun getMilitaryIdIndex(): Int {
+        return if (currentSheet == "الضباط" || currentSheet == "الأفراد") 2 else 1
+    }
+
     private fun handleAddRecord() {
-        val milId = inputBoxes[1].text.toString().trim()
-        val rank = inputBoxes[2].text.toString().trim()
+        val milIdx = getMilitaryIdIndex()
+        val milId = inputBoxes[milIdx].text.toString().trim()
         val name = inputBoxes[3].text.toString().trim()
 
         if (milId.isEmpty() || name.isEmpty()) {
-            Toast.makeText(this, "يرجى إدخال الرقم العسكري والاسم على الأقل", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "يرجى إدخال الرقم العسكري والاسم الكامل على الأقل", Toast.LENGTH_SHORT).show()
             return
         }
         if (dbHelper.isMilitaryIdExists(currentSheet, milId)) {
@@ -413,8 +443,8 @@ class MainActivity : AppCompatActivity() {
         val record = ForceRecord(
             sheetName = currentSheet,
             col1 = inputBoxes[0].text.toString().trim(),
-            col2 = milId,
-            col3 = rank,
+            col2 = inputBoxes[1].text.toString().trim(),
+            col3 = inputBoxes[2].text.toString().trim(),
             col4 = name,
             col5 = inputBoxes[4].text.toString().trim(),
             col6 = inputBoxes[5].text.toString().trim(),
@@ -436,10 +466,11 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "اختر سجلاً من الجدول أولاً للتعديل", Toast.LENGTH_SHORT).show()
             return
         }
-        val milId = inputBoxes[1].text.toString().trim()
+        val milIdx = if (current.sheetName == "الضباط" || current.sheetName == "الأفراد") 2 else 1
+        val milId = inputBoxes[milIdx].text.toString().trim()
         val name = inputBoxes[3].text.toString().trim()
         if (milId.isEmpty() || name.isEmpty()) {
-            Toast.makeText(this, "الرقم العسكري والاسم حقول إلزامية", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "الرقم العسكري والاسم الكامل حقول إلزامية", Toast.LENGTH_SHORT).show()
             return
         }
         if (dbHelper.isMilitaryIdExists(current.sheetName, milId, current.id)) {
@@ -448,7 +479,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val updated = current.copy(
-            col2 = milId,
+            col2 = inputBoxes[1].text.toString().trim(),
             col3 = inputBoxes[2].text.toString().trim(),
             col4 = name,
             col5 = inputBoxes[4].text.toString().trim(),
@@ -499,7 +530,8 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         FileExportManager.exportToCsv(this, currentSheet, displayedRecords)
                     }
-                    Toast.makeText(this, "تم التصدير بنجاح إلى:\n$path", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم التصدير بنجاح إلى:
+$path", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
                 }

@@ -5,8 +5,11 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -62,10 +65,15 @@ class LoginActivity : AppCompatActivity() {
         }
 
         val tvLicenseBanner = findViewById<TextView>(R.id.tvLoginLicenseBanner)
-        tvLicenseBanner.text = if (status.licensed) {
-            "الترخيص مفعل — متبقي ${status.daysRemaining} يوماً"
+        if (!status.licensed) {
+            tvLicenseBanner.visibility = View.VISIBLE
+            tvLicenseBanner.text = "الفترة التجريبية المجانية — متبقي ${status.daysRemaining} يوماً"
+        } else if (status.daysRemaining <= 15) {
+            tvLicenseBanner.visibility = View.VISIBLE
+            tvLicenseBanner.setTextColor(android.graphics.Color.parseColor("#B31807"))
+            tvLicenseBanner.text = "تنبيه: ستنتهي فترة الاستخدام المدفوعة خلال ${status.daysRemaining} يوماً"
         } else {
-            "الفترة التجريبية المجانية — متبقي ${status.daysRemaining} يوماً"
+            tvLicenseBanner.visibility = View.GONE
         }
 
         val etUser = findViewById<EditText>(R.id.etUsername)
@@ -73,7 +81,6 @@ class LoginActivity : AppCompatActivity() {
         val btnLogin = findViewById<Button>(R.id.btnLogin)
         val btnChange = findViewById<Button>(R.id.btnChangeCredentials)
         val btnRestore = findViewById<Button>(R.id.btnRestoreBackup)
-        val btnLicense = findViewById<Button>(R.id.btnManageLicense)
 
         btnLogin.setOnClickListener {
             if (!licenseStore.status().active) {
@@ -94,13 +101,28 @@ class LoginActivity : AppCompatActivity() {
         btnChange.setOnClickListener { showChangeCredentialsDialog(prefs) }
 
         btnRestore.setOnClickListener {
-            Toast.makeText(this, "اختر ملف النسخ الاحتياطي HumanForce_AutoBackup.bak", Toast.LENGTH_LONG).show()
-            restoreLauncher.launch(arrayOf("*/*"))
+            Toast.makeText(this, "اختر ملف النسخة الاحتياطية من مجلد النسخ الاحتياطي", Toast.LENGTH_LONG).show()
+            openBackupFolderPicker()
         }
+    }
 
-        btnLicense.setOnClickListener {
-            startActivity(Intent(this, LicenseActivity::class.java))
+    private fun openBackupFolderPicker() {
+        try {
+            val backupDir = FileExportManager.getAppSubFolder(this, "النسخ الاحتياطي")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val docId = "primary:ادارة القوى البشرية/النسخ الاحتياطي"
+                val initialUri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+                }
+                restoreLauncher.launch(arrayOf("*/*"))
+                return
+            }
+        } catch (_: Exception) {
         }
+        restoreLauncher.launch(arrayOf("*/*"))
     }
 
     override fun onResume() {
