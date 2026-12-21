@@ -1,19 +1,25 @@
 package com.humanforce.app
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class LoginActivity : AppCompatActivity() {
 
     private lateinit var dbHelper: DatabaseHelper
+    private lateinit var licenseStore: LicenseStore
 
     private val restoreLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -32,7 +38,22 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        licenseStore = LicenseStore(this)
+        val status = licenseStore.status()
+        if (!status.active) {
+            startActivity(Intent(this, LicenseActivity::class.java))
+            finish()
+            return
+        }
+
         setContentView(R.layout.activity_login)
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 901)
+        }
 
         dbHelper = DatabaseHelper(this)
         val prefs = getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
@@ -40,13 +61,26 @@ class LoginActivity : AppCompatActivity() {
             prefs.edit().putString("username", "admin").putString("password", "1234").apply()
         }
 
+        val tvLicenseBanner = findViewById<TextView>(R.id.tvLoginLicenseBanner)
+        tvLicenseBanner.text = if (status.licensed) {
+            "الترخيص مفعل — متبقي ${status.daysRemaining} يوماً"
+        } else {
+            "الفترة التجريبية المجانية — متبقي ${status.daysRemaining} يوماً"
+        }
+
         val etUser = findViewById<EditText>(R.id.etUsername)
         val etPass = findViewById<EditText>(R.id.etPassword)
         val btnLogin = findViewById<Button>(R.id.btnLogin)
         val btnChange = findViewById<Button>(R.id.btnChangeCredentials)
         val btnRestore = findViewById<Button>(R.id.btnRestoreBackup)
+        val btnLicense = findViewById<Button>(R.id.btnManageLicense)
 
         btnLogin.setOnClickListener {
+            if (!licenseStore.status().active) {
+                startActivity(Intent(this, LicenseActivity::class.java))
+                finish()
+                return@setOnClickListener
+            }
             val savedUser = prefs.getString("username", "admin")
             val savedPass = prefs.getString("password", "1234")
             if (etUser.text.toString().trim() == savedUser && etPass.text.toString().trim() == savedPass) {
@@ -62,6 +96,18 @@ class LoginActivity : AppCompatActivity() {
         btnRestore.setOnClickListener {
             Toast.makeText(this, "اختر ملف النسخ الاحتياطي HumanForce_AutoBackup.bak", Toast.LENGTH_LONG).show()
             restoreLauncher.launch(arrayOf("*/*"))
+        }
+
+        btnLicense.setOnClickListener {
+            startActivity(Intent(this, LicenseActivity::class.java))
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::licenseStore.isInitialized && !licenseStore.status().active) {
+            startActivity(Intent(this, LicenseActivity::class.java))
+            finish()
         }
     }
 

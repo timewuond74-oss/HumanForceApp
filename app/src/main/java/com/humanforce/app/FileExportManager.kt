@@ -24,14 +24,10 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 object FileExportManager {
-    private const val APP_FOLDER = "HumanForce_Data"
+    private const val APP_FOLDER = "ادارة القوى البشرية"
 
     fun getAppSubFolder(context: Context, subFolder: String): File {
-        val baseDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), APP_FOLDER)
-        } else {
-            File(Environment.getExternalStorageDirectory(), APP_FOLDER)
-        }
+        val baseDir = File(Environment.getExternalStorageDirectory(), APP_FOLDER)
         val target = File(baseDir, subFolder)
         if (!target.exists()) target.mkdirs()
         return target
@@ -43,22 +39,26 @@ object FileExportManager {
         fileName: String,
         mimeType: String
     ): Pair<OutputStream, String> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/$subFolder"
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-            }
-            val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
-                ?: throw Exception("فشل إنشاء الملف في وحدة التخزين")
-            val os = context.contentResolver.openOutputStream(uri)
-                ?: throw Exception("فشل فتح مسار الكتابة للملف")
-            Pair(os, "Documents/$APP_FOLDER/$subFolder/$fileName")
-        } else {
+        return try {
             val folder = getAppSubFolder(context, subFolder)
             val file = File(folder, fileName)
-            Pair(FileOutputStream(file), file.absolutePath)
+            Pair(FileOutputStream(file), "$APP_FOLDER/$subFolder/$fileName")
+        } catch (e: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/$subFolder"
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+                    ?: throw Exception("فشل إنشاء الملف في وحدة التخزين")
+                val os = context.contentResolver.openOutputStream(uri)
+                    ?: throw Exception("فشل فتح مسار الكتابة للملف")
+                Pair(os, "Documents/$APP_FOLDER/$subFolder/$fileName")
+            } else {
+                throw e
+            }
         }
     }
 
@@ -97,7 +97,7 @@ object FileExportManager {
             rows.add(listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9))
         }
         os.use { out ->
-            writeMinimalXlsx(out, sheetName, rows)
+            writeStyledTableXlsx(out, sheetName, rows)
         }
         return savedPath
     }
@@ -129,10 +129,11 @@ object FileExportManager {
         val rowTextPaint = Paint().apply {
             color = Color.BLACK
             textSize = 9f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val borderPaint = Paint().apply {
-            color = Color.parseColor("#94A3B8")
+            color = Color.BLACK
             style = Paint.Style.STROKE
             strokeWidth = 0.8f
         }
@@ -211,27 +212,32 @@ object FileExportManager {
             }
 
             val bytes = sb.toString().toByteArray(StandardCharsets.UTF_8)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/Backup"
-                val fileName = "HumanForce_AutoBackup.bak"
-                val resolver = context.contentResolver
-                resolver.delete(
-                    MediaStore.Files.getContentUri("external"),
-                    "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
-                    arrayOf(fileName, "$relPath/")
-                )
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+            val fileName = "HumanForce_AutoBackup.bak"
+            try {
+                val backupDir = getAppSubFolder(context, "النسخ الاحتياطي")
+                File(backupDir, fileName).writeBytes(bytes)
+                true
+            } catch (e: Exception) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/النسخ الاحتياطي"
+                    val resolver = context.contentResolver
+                    resolver.delete(
+                        MediaStore.Files.getContentUri("external"),
+                        "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
+                        arrayOf(fileName, "$relPath/")
+                    )
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                    }
+                    val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values) ?: return false
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    true
+                } else {
+                    false
                 }
-                val uri = resolver.insert(MediaStore.Files.getContentUri("external"), values) ?: return false
-                resolver.openOutputStream(uri)?.use { it.write(bytes) }
-            } else {
-                val backupDir = getAppSubFolder(context, "Backup")
-                File(backupDir, "HumanForce_AutoBackup.bak").writeBytes(bytes)
             }
-            true
         } catch (e: Exception) {
             false
         }
@@ -325,7 +331,7 @@ object FileExportManager {
         return result
     }
 
-    private fun writeMinimalXlsx(os: OutputStream, sheetTitle: String, rows: List<List<String>>) {
+    private fun writeStyledTableXlsx(os: OutputStream, sheetTitle: String, rows: List<List<String>>) {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
             fun addEntry(path: String, xml: String) {
@@ -339,6 +345,7 @@ object FileExportManager {
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
 </Types>""")
 
@@ -355,20 +362,66 @@ object FileExportManager {
             addEntry("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>""")
+
+            // تنسيق جدول Excel: رأس أزرق بخط أبيض عريض، وحدود سوداء لكافة الخلايا، وتوسيط النصوص
+            addEntry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><b/><sz val="12"/><color rgb="FF000000"/><name val="Arial"/></font>
+    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1D4ED8"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FF000000"/></left>
+      <right style="thin"><color rgb="FF000000"/></right>
+      <top style="thin"><color rgb="FF000000"/></top>
+      <bottom style="thin"><color rgb="FF000000"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="3">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center" wrapText="1"/>
+    </xf>
+  </cellXfs>
+</styleSheet>""")
 
             val sheetSb = StringBuilder()
             sheetSb.append("""<?xml version="1.0" encoding="UTF-8"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>
+  <cols>
+    <col min="1" max="1" width="8" customWidth="1"/>
+    <col min="2" max="2" width="18" customWidth="1"/>
+    <col min="3" max="3" width="16" customWidth="1"/>
+    <col min="4" max="4" width="32" customWidth="1"/>
+    <col min="5" max="9" width="20" customWidth="1"/>
+  </cols>
   <sheetData>""")
 
             for ((rIdx, row) in rows.withIndex()) {
                 val rNum = rIdx + 1
-                sheetSb.append("<row r=\"$rNum\">")
+                val styleIdx = if (rIdx == 0) 1 else 2
+                val rowHt = if (rIdx == 0) "28" else "24"
+                sheetSb.append("<row r=\"$rNum\" ht=\"$rowHt\" customHeight=\"1\">")
                 for ((cIdx, cellVal) in row.withIndex()) {
                     val colLetter = ('A' + cIdx)
-                    sheetSb.append("<c r=\"$colLetter$rNum\" t=\"inlineStr\"><is><t>${escapeXml(cellVal)}</t></is></c>")
+                    sheetSb.append("<c r=\"$colLetter$rNum\" s=\"$styleIdx\" t=\"inlineStr\"><is><t>${escapeXml(cellVal)}</t></is></c>")
                 }
                 sheetSb.append("</row>")
             }

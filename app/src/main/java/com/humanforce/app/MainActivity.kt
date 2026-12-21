@@ -2,9 +2,13 @@ package com.humanforce.app
 
 import android.Manifest
 import android.app.AlertDialog
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -61,8 +65,15 @@ class MainActivity : AppCompatActivity() {
             pendingExportAction?.invoke()
             pendingExportAction = null
         } else {
-            Toast.makeText(this, "يجب منح صلاحية الوصول للتخزين لحفظ الملفات", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "يجب منح صلاحية الوصول للتخزين لحفظ الملفات في المسار الرئيسي", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private val manageStorageLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        pendingExportAction?.invoke()
+        pendingExportAction = null
     }
 
     private val importFileLauncher = registerForActivityResult(
@@ -95,7 +106,44 @@ class MainActivity : AppCompatActivity() {
         initViews()
         setupSpinners()
         setupListeners()
+        requestFullStorageAccessIfNeeded()
         switchSheet(currentSheet)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        FileExportManager.performAutoBackup(this, dbHelper)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        FileExportManager.performAutoBackup(this, dbHelper)
+    }
+
+    override fun onDestroy() {
+        FileExportManager.performAutoBackup(this, dbHelper)
+        super.onDestroy()
+    }
+
+    private fun requestFullStorageAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    intent.data = Uri.parse("package:$packageName")
+                    startActivity(intent)
+                } catch (e: Exception) {
+                    val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    startActivity(intent)
+                }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+        }
     }
 
     private fun initViews() {
@@ -136,8 +184,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinners() {
-        val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, SheetConfig.sheetNames)
-        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
+        val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_white_bold, SheetConfig.sheetNames)
+        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_white_bold)
         comboBox1.adapter = sheetAdapter
 
         val sortOptions = listOf(
@@ -147,8 +195,8 @@ class MainActivity : AppCompatActivity() {
             "حسب الرتبة",
             "حسب الرقم العسكري"
         )
-        val sortAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, sortOptions)
-        sortAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
+        val sortAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, sortOptions)
+        sortAdapter.setDropDownViewResource(R.layout.spinner_sort_item_white_bold)
         spinnerSortOrder.adapter = sortAdapter
     }
 
@@ -156,7 +204,9 @@ class MainActivity : AppCompatActivity() {
         comboBox1.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selected = SheetConfig.sheetNames[position]
-                switchSheet(selected)
+                if (!isGlobalSearchMode || selected != currentSheet) {
+                    switchSheet(selected)
+                }
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
@@ -198,17 +248,39 @@ class MainActivity : AppCompatActivity() {
 
         listBox1.setOnItemClickListener { _, _, position, _ ->
             val record = displayedRecords[position]
-            selectedRecord = record
-            if (isGlobalSearchMode && record.sheetName != currentSheet) {
-                val idx = SheetConfig.sheetNames.indexOf(record.sheetName)
-                if (idx >= 0) comboBox1.setSelection(idx)
-            }
-            populateFields(record)
+            selectAndDisplayRecord(record)
         }
     }
 
+    private fun selectAndDisplayRecord(record: ForceRecord) {
+        selectedRecord = record
+        if (record.sheetName != currentSheet) {
+            currentSheet = record.sheetName
+            ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(currentSheet))
+            tvCurrentSheetBadge.text = currentSheet
+            updateLabelsForSheet(currentSheet)
+            val idx = SheetConfig.sheetNames.indexOf(currentSheet)
+            if (idx >= 0 && comboBox1.selectedItemPosition != idx) {
+                comboBox1.setSelection(idx)
+            }
+        }
+        populateFields(record)
+    }
+
     private fun runWithStoragePermission(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                pendingExportAction = action
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                    intent.data = Uri.parse("package:$packageName")
+                    manageStorageLauncher.launch(intent)
+                } catch (e: Exception) {
+                    action()
+                }
+                return
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED
             ) {
@@ -220,21 +292,22 @@ class MainActivity : AppCompatActivity() {
         action()
     }
 
+    private fun updateLabelsForSheet(sheetName: String) {
+        val headers = SheetConfig.sheets[sheetName] ?: emptyList()
+        for (i in headers.indices) {
+            if (i < labelBoxes.size) labelBoxes[i].setText(headers[i])
+        }
+        val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_sort_item_white_bold)
+        spinnerFilterCol.adapter = filterAdapter
+    }
+
     private fun switchSheet(sheetName: String) {
         currentSheet = sheetName
         isGlobalSearchMode = false
         ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(sheetName))
         tvCurrentSheetBadge.text = sheetName
-
-        val headers = SheetConfig.sheets[sheetName] ?: emptyList()
-        for (i in headers.indices) {
-            if (i < labelBoxes.size) labelBoxes[i].setText(headers[i])
-        }
-
-        val filterAdapter = ArrayAdapter(this, R.layout.spinner_item_centered, headers)
-        filterAdapter.setDropDownViewResource(R.layout.spinner_item_centered)
-        spinnerFilterCol.adapter = filterAdapter
-
+        updateLabelsForSheet(sheetName)
         clearInputs()
         loadSheetRecords()
     }
@@ -294,6 +367,9 @@ class MainActivity : AppCompatActivity() {
 
         displayedRecords = list
         refreshListView()
+        if (displayedRecords.isNotEmpty()) {
+            selectAndDisplayRecord(displayedRecords.first())
+        }
     }
 
     private fun handleGlobalSearch() {
@@ -305,6 +381,13 @@ class MainActivity : AppCompatActivity() {
         isGlobalSearchMode = true
         displayedRecords = dbHelper.searchGlobal(q)
         refreshListView()
+
+        if (displayedRecords.isNotEmpty()) {
+            selectAndDisplayRecord(displayedRecords.first())
+        } else {
+            clearInputs()
+            Toast.makeText(this, "لم يتم العثور على نتائج مطابقة", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun refreshListView() {
