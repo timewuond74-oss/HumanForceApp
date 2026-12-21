@@ -7,8 +7,6 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.io.OutputStream
-import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 
 class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
@@ -37,194 +35,150 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
                 $COL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
                 $COL_SHEET TEXT NOT NULL,
                 $COL_1 TEXT NOT NULL,
-                $COL_2 TEXT NOT NULL,
+                $CCL_2 TEXT NOT NULL,
                 $COL_3 TEXT NOT NULL,
                 $COL_4 TEXT NOT NULL,
-                $COL_5 TEXT DEFAULT '',
+                $CCL_5 TEXT DEFAULT '',
                 $COL_6 TEXT DEFAULT '',
                 $COL_7 TEXT DEFAULT '',
                 $COL_8 TEXT DEFAULT '',
                 $COL_9 TEXT DEFAULT ''
             )
         """.trimIndent()
-        db.execSQL(createTable)
-        db.execSQL("CREATE INDEX idx_sheet_name ON $TABLE_RECORDS($COL_SHEET)")
-    }
+        db.execSQL
+Ü™X]UX›JBˆ‹™^XÔÔS
+Ô‘PUHS‘VYÜÚY]Û˜[YHÓˆ	P“WÔ‘PÓÔ‘Ê	ÓÓÔÒQU
+HŠBˆB‚ˆÝ™\œšYH[ˆÛ•\Ü˜YJŽˆÔS]Q]X˜\ÙKÛ™\œÚ[ÛŽˆ[™]Õ™\œÚ[ÛŽˆ[
+HÂˆ‹™^XÔÔS
+‘“ÔP“HQˆVTÕÈ	P“WÔ‘PÓÔ‘ÈŠBˆÛÜ™X]JŠBˆB‚ˆ[ˆÙ]™^Ù\šX[[X™\ŠÚY]˜[YNˆÝš[™ÊNˆ[Âˆ˜[Ý\œÛÜˆH™XYX›Q]X˜\ÙKœ˜]Ô]Y\žJ”ÑSPÕÓÕS•
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_RECORDS")
-        onCreate(db)
-    }
+ŠH”“ÓH	P“WÔ‘PÓÔ‘ÈÒT‘H	ÓÓÔÒQUHÈ‹\œ˜^SÙŠÚY]˜[YJJBˆ˜\ˆÛÝ[HˆYˆ
+Ý\œÛÜ‹›[Ý™UÑš\œÝ
 
-    fun getNextSerialNumber(sheetName: String): Int {
-        val db = readableDatabase
-        val cursor = db.rawQuery(
-            "SELECT COUNT(*) FROM $TABLE_RECORDS WHERE $COL_SHEET = ?",
-            arrayOf(sheetName)
-        )
-        var count = 0
-        if (cursor.moveToFirst()) {
-            count = cursor.getInt(0)
-        }
-        cursor.close()
-        return count + 1
-    }
+JHÛÝ[HÝ\œÛÜ‹™Ù][
+
+BˆÝ\œÛÜ‹˜ÛÜÙJ
+Bˆ™]\›ˆÛÝ[
+ÈBˆB‚ˆ[ˆ\ÓZ[]\žRY^\ÝÊÚY]˜[YNˆÝš[™ËZ[]\žRYˆÝš[™Ë^ÛYRYˆÛ™ÈHLJNˆ›ÛÛX[ˆÂˆ˜[Ý\œÛÜˆH™XYX›Q]X˜\ÙKœ˜]Ô]Y\žJˆ”ÑSPÕH”“ÓH	P“WÔ‘PÓÔ‘ÈÒT‘H	ÐÓÔÒQUHÈS‘	ÓÓÌˆHÈS‘	ÓÓÒQOHÈSRUH‹ˆ\œ˜^SÙŠÚY]˜[YKZ[]\žRYš[J
+K^ÛYRYÔÝš[™Ê
+JBˆ
+Bˆ˜[^\ÝÈHÝ\œÛÜ‹›[Ý™UÑš\œÝ
 
-    fun isMilitaryIdExists(sheetName: String, militaryId: String, excludeId: Long = -1): Boolean {
-        val db = readableDatabase
-        val cursor = db.rawQuery(
-            "SELECT 1 FROM $TABLE_RECORDS WHERE $COL_SHEET = ? AND $COL_2 = ? AND $COL_ID != ? LIMIT 1",
-            arrayOf(sheetName, militaryId.trim(), excludeId.toString())
-        )
-        val exists = cursor.moveToFirst()
-        cursor.close()
-        return exists
-    }
+BˆÝ\œÛÜ‹˜ÛÜÙJ
+Bˆ™]\›ˆ^\ÝÂˆB‚ˆ[ˆ[œÙ\™XÛÜ™
+™XÛÜ™ˆ›Ü˜ÙT™XÛÜ™
+NˆÛ™ÈÂˆ˜[ˆHÜš]X›Q]X˜\ÙBˆ‹˜™YÚ[•˜[œØXÝ[ÛŠ
+Bˆ™]\›ˆžHÂˆ˜[™^Ù\šX[HÙ]™^Ù\šX[[X™\Š™XÛÜ™œÚY]˜[YJBˆ˜[˜[Y\ÈHÛÛ[˜[Y\Ê
+K˜\HÂˆ]
+ÓÓÔÒQU™XÛÜ™œÚY]˜[YJBˆ]
+ÓÓÌK™^Ù\šX[ÔÝš[™Ê
+JBˆ]
+ÓÓÌ‹™XÛÜ™˜ÛÛ‹š[J
+JBˆ]
+ÓÓÌË™XÛÜ™˜ÛÛËš[J
+JBˆ]
+ÓÓÍ™XÛÜ™˜ÛÛš[J
+JBˆ]
+ÓÓÍK™XÛÜ™˜ÛÛKš[J
+JBˆ]
+ÓÓÍ‹™XÛÜ™˜ÛÛ‹š[J
+JBˆ]
+ÓÓÍË™XÛÜ™˜ÛÛËš[J
+JBˆ]
+ÓÓÎ™XÛÜ™˜ÛÛš[J
+JBˆ]
+ÓÓÎK™XÛÜ™˜ÛÛKš[J
+JBˆBˆ˜[™]ÒYH‹š[œÙ\
+P“WÔ‘PÓÔ‘Ë[˜[Y\ÊBˆ‹œÙ]˜[œØXÝ[Û”ÝXØÙ\ÜÙ[
 
-    fun insertRecord(record: ForceRecord): Long {
-        val db = writableDatabase
-        db.beginTransaction()
-        return try {
-            val nextSerial = getNextSerialNumber(record.sheetName)
-            val values = ContentValues().apply {
-                put(COL_SHEET, record.sheetName)
-                put(COL_1, nextSerial.toString())
-                put(COL_2, record.col2.trim())
-                put(COL_3, record.col3.trim())
-                put(COL_4, record.col4.trim())
-                put(COL_5, record.col5.trim())
-                put(COL_6, record.col6.trim())
-                put(COL_7, record.col7.trim())
-                put(COL_8, record.col8.trim())
-                put(COL_9, record.col9.trim())
+Bˆ™]ÒYˆHš[˜[HÂˆ‹™[™˜[œØXÝ[ÛŠ
+BˆBˆB‚ˆ[ˆ\]T™XÛÜ™
+™XÛÜ™ˆ›Ü˜ÙT™XÛÜ™
+Nˆ[Âˆ˜[˜[Y\ÈHÛÛ[˜[Y\Ê
+K˜\HÂˆ]
+ÓÓÌ‹™XÛÜ™˜ÛÛ‹š[J
+JBˆ]
+ÓÓÌË™XÛÜ™˜ÛÛËš[J
+JBˆ]
+ÓÓÍ™XÛÜ™˜ÛÛš[J
+JBˆ]
+ÓÓÍK™XÛÜ™˜ÛÛKš[J
+JBˆ]
+ÓÓÍ‹™XÛÜ™˜ÛÛ‹š[J
+JBˆ]
+ÓÓÍË™XÛÜ™˜ÛÛËš[J
+JBˆ]
+ÓÓÎ™XÛÜ™˜ÛÛš[J
+JBˆ]
+ÓÓÎK™XÛÜ™˜ÛÛKš[J
+JBˆBˆ™]\›ˆÜš]X›Q]X˜\ÙK\]JP“WÔ‘PÓÔ‘Ë˜[Y\Ë‰ÓÓÒQHÈ‹\œ˜^SÙŠ™XÛÜ™šYÔÝš[™Ê
+JJBˆB‚ˆ[ˆ[]T™XÛÜ™[™™[Ü™\Š™XÛÜ™YˆÛ™ËÚY]˜[YNˆÝš[™ÊNˆ›ÛÛX[ˆÂˆ˜[ˆHÜš]X›Q]X˜\ÙBˆ‹˜™YÚ[•˜[œØXÝ[ÛŠ
+Bˆ™]\›ˆžHÂˆ˜[[]YH‹™[]JP“WÔ‘PÓÔ‘Ë0ˆ‘=1}%€ô€üˆ°…ÉÉ…å=˜¡É•½É‘%¹Ñ½MÑÉ¥¹œ ¤¤¤(€€€€€€€€€€€¥˜€¡‘•±•Ñ•€ø€À¤ì(€€€€€€€€€€€€€€€É•½É‘•ÉM•É¥…±9Õµ‰•ÉÍ%¹Ñ•É¹…°¡‘ˆ°Í¡••Ñ9…µ”¤(€€€€€€€€€€€€€€€‘ˆ¹Í•ÑQÉ…¹Í…Ñ¥½¹MÕ•ÍÍ™Õ° ¤(€€€€€€€€€€€€€€€ÑÉÕ”(€€€€€€€€€€€ô•±Í”™…±Í”(€€€€€€€ô™¥¹…±±äì(€€€€€€€€€€€‘ˆ¹•¹‘QÉ…¹Í…Ñ¥½¸ ¤(€€€€€€€ô(€€€ô((€€€ÁÉ¥Ù…Ñ”™Õ¸É•½É‘•ÉM•É¥…±9Õµ‰•ÉÍ%¹Ñ•É¹…°¡‘ˆèME1¥Ñ•…Ñ…‰…Í”°Í¡••Ñ9…µ”èMÑÉ¥¹œ¤ì(€€€€€€€Ù…°ÕÉÍ½È€ô‘ˆ¹É…ÝEÕ•Éä (€€€€€€€€€€€€‰M1P€‘1}%I=4€‘Q	1}I=IL]!I€‘=1}M!P€ô€ü=IH	dMP€‘1|ÄL%9QH¤M°€‘1}%M°(€€€€€€€€€€€…ÉÉ…å=˜¡Í¡••Ñ9…µ”¤(€€€€€€€€¤(€€€€€€€Ù…ÈÍ•É¥…°€ô€Ä(€€€€€€€Ý¡¥±”€¡ÕÉÍ½È¹µ½Ù•Q½9•áÐ ¤¤ì(€€€€€€€€€€€Ù…°¥€ôÕÉÍ½È¹•Ñ1½¹œ À¤(€€€€€€€€€€€Ù…°Ø€ô½¹Ñ•¹ÑY…±Õ•Ì ¤¹…ÁÁ±äìÁÕÐ¡=1|Ä°Í•É¥…°¹Ñ½MÑÉ¥¹œ ¤¤ô(€€€€€€€€€€€‘ˆ¹ÕÁ‘…Ñ”¡Q	1}I=IL°Ø°€ˆ‘1}%€ô€üˆ°…ÉÉ…å=˜¡¥¹Ñ½MÑÉ¥¹œ ¤¤¤(€€€€€€€€€€€Í•É¥…°¬¬(€€€€€€€ô(€€€€€€€ÕÉÍ½È¹±½Í” ¤(€€€ô((€€€™Õ¸•ÑI•½É‘Ì (€€€€€€€Í¡••Ñ9…µ”èMÑÉ¥¹œ°(€€€€€€€™¥±Ñ•É½±Õµ¹%¹‘•àè%¹Ð€ô€´Ä°(€€€€€€€™¥±Ñ•ÉY…±Õ”èMÑÉ¥¹œ€ô€ˆˆ°(€€€€€€€Í½ÉÑ½±Õµ¹%¹‘•àè%¹Ð€ô€À°(€€€€€€€…Í•¹‘¥¹œè	½½±•…¸€ôÑÉÕ”(€€€€¤è1¥ÍÐñ½É•I•½Éøì(€€€€€€€Ù…°±¥ÍÐ€ôµÕÑ…‰±•1¥ÍÑ=˜ñ½É•I•½Éø ¤(€€€€€€€Ù…°½±9…µ•Ì€ô…ÉÉ…å=˜¡=1|Ä°=1|È°=1|Ì°=1|Ð°=1|Ô°=1|Ø°=1|Ü°=1|à°=1|ä¤(€€€€€€€Ù…°Í•±•Ñ¥½¹	Õ¥±‘•È€ôMÑÉ¥¹	Õ¥±‘•È ˆ‘=1}M!P€ô€üˆ¤(€€€€€€€Ù…°…ÉÌ€ôµÕÑ…‰±•1¥ÍÑ=˜¡Í¡••Ñ9…µ”¤((€€€€€€€¥˜€¡™¥±Ñ•É½±Õµ¹%¹‘•à¥¸€À¸¸à€˜˜™¥±Ñ•ÉY…±Õ”¹¥Í9½Ñ	±…¹¬ ¤¤ì(€€€€€€€€€€€Í•±•Ñ¥½¹	Õ¥±‘•È¹…ÁÁ•¹ ˆ9€‘í½±9…µ•Ím™¥±Ñ•É½±Õµ¹%¹‘•áuô1%-€üˆ¤(€€€€€€€€€€€…ÉÌ¹…‘ ˆ”‘í™¥±Ñ•ÉY…±Õ”¹ÑÉ¥´ ¥ô”ˆ¤(€€€€€€€ô((€€€€€€€Ù…°Í½ÉÑ½°€ô¥˜€¡Í½ÉÑ½±Õµ¹%¹‘•à¥¸€À¸¸à¤½±9…µ•ÍmÍ½ÉÑ½±Õµ¹%¹‘•át•±Í”=1|Ä(€€€€€€€Ù…°½É‘•É¥É•Ñ¥½¸€ô¥˜€¡…Í•¹‘¥¹œ¤€‰Mˆ•±Í”€‰Mˆ(€€€€€€€Ù…°½É‘•É	ä€ô¥˜€¡Í½ÉÑ½°€ôô=1|ÄñðÍ½ÉÑ½°€ôô=1|È¤ì(€€€€€€€€€€€€‰MP ‘Í½ÉÑ½°L%9QH€‘½É‘•É¥É•Ñ¥½¸°€‘Í½ÉÑ½°€‘½É‘•É¥É•Ñ¥½¸ˆ(€€€€€€€ô•±Í”ì(€€€€€€€€€€€€ˆ‘Í½ÉÑ½°€‘½É‘•É¥É•Ñ¥½¸ˆ(€€€€€€€ô((€€€€€€€Ù…°ÕÉÍ½È€ôÉ•…‘…‰±•…Ñ…‰…Í”¹ÅÕ•Éä¡Q	1}I=IL°¹Õ±°°Í•±•Ñ¥½¹	Õ¥±‘•È¹Ñ½MÑÉ¥¹œ ¤°…ÉÌ¹Ñ½QåÁ•‘ÉÉ…ä ¤°¹Õ±°°¹Õ±°°½É‘•É	ä¤(€€€€€€€Ý¡¥±”€¡ÕÉÍ½È¹µ½Ù•Q½9•áÐ ¤¤±¥ÍÐ¹…‘¡ÕÉÍ½ÉQ½I•½É¡ÕÉÍ½È¤¤(€€€€€€€ÕÉÍ½È¹±½Í” ¤(€€€€€€€É•ÑÕÉ¸±¥ÍÐ(€€€ô((€€€™Õ¸Í•…É¡	å5¥±¥Ñ…Éå=É9…µ”¡ÅÕ•ÉäèMÑÉ¥¹œ¤è1¥ÍÐñ½É•I•½Éøì(€€€€€€€Ù…°±¥ÍÐ€ôµÕÑ…‰±•1¥ÍÑ=˜ñ½É•I•½Éø ¤(€€€€€€€Ù…°Ä€ôÅÕ•Éä¹ÑÉ¥´ ¤(€€€€€€€¥˜€¡Ä¹¥ÍµÁÑä ¤¤É•ÑÕÉ¸±¥ÍÐ((€€€€€€€Ù…°±¥­”€ô€ˆ”‘Ä”ˆ(€€€€€€€Ù…°ÍÅ°€ô€ˆˆˆ(€€€€€€€€€€€M1P€¨I=4€‘Q	1}I=IL(€€€€€€€€€€€]!I€‘1|È€ô€ü=H€‘=1|È1%-€ü=H€‘=1|Ð1%-€ü(€€€€€€€€€€€=IH	d€‘1}M!PM°MP€‘1|ÄL%9QH¤M(€€€€€€€€ˆˆˆ¹ÑÉ¥µ%¹‘•¹Ð ¤((€€€€€€€Ù…°ÕÉÍ½È€ôÉ•…‘…‰±•…Ñ…‰…Í”¹É…ÝEÕ•Éä¡ÍÅ°°…ÉÉ…å=˜¡Ä°±¥­”°±¥­”¤¤(€€€€€€€Ý¡¥±”€¡ÕÉÍ½È¹µ½Ù•Q½9•áÐ ¤¤±¥ÍÐ¹…‘¡ÕÉÍ½ÉQ½I•½É¡ÕÉÍ½È¤¤(€€€€€€€ÕÉÍ½È¹±½Í” ¤(€€€€€€€É•ÑÕÉ¸±¥ÍÐ(€€€ô((€€€™Õ¸•Ñ±±I•½É‘Í½É	…­ÕÀ ¤è1¥ÍÐñ½É•I•½Éøì(€€€€€€€Ù…°±¥ÍÐ€ôµÕÑ…‰±•1¥ÍÑ=˜ñ½É•I•½Éø ¤(€€€€€€€Ù…°ÕÉÍ½È€ôÉ•…‘…‰±•…Ñ…‰…Í”¹É…ÝEÕ•Éä ‰M1P€¨I=4€‘Q	1}I=IL=IH	d€‘1}M!PM°MP€‘1|ÄL%9QH¤Mˆ°¹Õ±°¤(€€€€€€€Ý¡¥±”€¡ÕÉÍ½È¹µ½Ù•Q½9•áÐ ¤¤±¥ÍÐ¹…‘¡ÕÉÍ½ÉQ½I•½É¡ÕÉÍ½È¤¤(€€€€€€€ÕÉÍ½È¹±½Í” ¤(€€€€€€€É•ÑÕÉ¸±¥ÍÐ(€€€ô((€€€™Õ¸É•ÍÑ½É•±±I•½É‘Ì¡É•½É‘Ìè1¥ÍÐñ½É•I•½Éø¤ì(€€€€€€€Ù…°‘ˆ€ôÝÉ¥Ñ…‰±•…Ñ…‰…Í”(€€€€€€€‘ˆ¹‰•¥¹QÉ…¹Í…Ñ¥½¸ ¤(€€€€€€€ÑÉäì(€€€€€€€€€€€‘ˆ¹‘•±•Ñ”¡Q	1}I=IL³çVÆÂÂçVÆÂ¢f÷"‡"–â&V6÷&G2’°¢fÂfÇVW2Ò6öçFVçEfÇVW2‚’æÇ’°¢WB„4ôÅõ4„TUBÂ"ç6†VWDæÖR¢WB„4ôÅóÂ"æ6öÃ¢WB„4ôÅó"Â"æ6öÃ"¢WB„4ôÅó2Â"æ6öÃ2¢WB„4ôÅóBÂ"æ6öÃB¢WB„4ôÅóRÂ"æ6öÃR¢WB„4ôÅóbÂ"æ6öÃb¢WB„4ôÅórÂ"æ6öÃr¢WB„4ôÅó‚Â"æ6öÃ‚¢WB„4ôÅó’Â"æ6öÃ’¢Ð¢F"æ–ç6W'B…D$ÄUõ$T4õ$E2Ì[˜[Y\ÊBˆBˆ‹œÙ]˜[œØXÝ[Û”ÝXØÙ\ÜÙ[
+
+BˆHš[˜[HÂˆ‹™[™˜[œØXÝ[ÛŠ
+BˆBˆB‚ˆ[ˆ[\Ü›ÝÜÊÚY]˜[YNˆÝš[™Ë›ÝÜÎˆ\Ý\ÝÝš[™ÏŠNˆZ\[[ˆÂˆ˜\ˆYYHˆ˜\ˆÚÚ\YHˆ˜[ˆHÜš]X›Q]X˜\ÙBˆ‹˜™YÚ[•˜[œØXÝ[ÛŠ
+BˆžHÂˆ›Üˆ
+
+YÛÛÊH[ˆ›ÝÜËÚ][™^
+
+JHÂˆYˆ
+ÛÛËœÚ^™H
+HÈÚÚ\Y
+ÊÎÈÛÛ[YHBˆYˆ
+YOH	‰ˆ
+ÛÛÖÌK˜ÛÛZ[œÊ¶)öa6,v`¶aHŠHÛÛÖÌWK˜ÛÛZ[œÊ¶)öa6,v`¶aH6)öa6.v,ö`ö,vbˆŠJJHÛÛ[YB‚ˆ˜[Z[]\žRYHÛÛÖÌWKš[J
+Bˆ˜[˜[šÈHÛÛÖÌ—Kš[J
+Bˆ˜[[˜[YHHÛÛÖÌ×Kš[J
+BˆYˆ
+Z[]\žRYš\Ñ[\J
+H˜[šËš\Ñ[\J
+H[˜[YKš\Ñ[\J
+H\ÓZ[]\žRY^\ÝÊÚY]˜[YKZ[]\žRY
+JHÂˆÚÚ\Y
+ÊÂˆÛÛ[YBˆBˆ˜[˜[Y\ÈHÛÛ[˜[Y\Ê
+K˜\HÂˆ]
+ÓÓÔÒQUÚY]˜[YJBˆ]
+ÓÓÌKŒŠBˆ]
+ÓÓÌ‹Z[]\žRY
+Bˆ]
+ÓÓÌË˜[šÊBˆ]
+ÓÓÍ[˜[YJBˆ]
+ÓÓÍKÛÛË™Ù]Ü‘[ÙJ
+HÈˆˆKš[J
+JBˆ]
+ÓÓÍ‹ÛÛË™Ù]Ü‘[ÙJJHÈˆˆKš[J
+JBˆ]
+ÓÓÍËÛÛË™Ù]Ü‘[ÙJŠHÈˆˆKš[J
+JBˆ]
+ÓÓÎÛÛË™Ù]Ü‘[ÙJÊHÈˆˆKš[J
+JBˆ]
+ÓÓÎKÛÛË™Ù]Ü‘[ÙJ
+HÈˆˆKš[J
+JBˆBˆ‹š[œÙ\
+P“WÔ‘PÓÔ‘Ë0null, values)
+                added++
             }
-            val newId = db.insert(TABLE_RECORDS, null, values)
+            reorderSerialNumbersInternal(db, sheetName)
             db.setTransactionSuccessful()
-            newId
         } finally {
             db.endTransaction()
         }
+        return Pair(added, skipped)
     }
 
-    fun updateRecord(record: ForceRecord): Int {
-        val db = writableDatabase
-        val values = ContentValues().apply {
-            put(COL_2, record.col2.trim())
-            put(COL_3, record.col3.trim())
-            put(COL_4, record.col4.trim())
-            put(COL_5, record.col5.trim())
-            put(COL_6, record.col6.trim())
-            put(COL_7, record.col7.trim())
-            put(COL_8, record.col8.trim())
-            put(COL_9, record.col9.trim())
-        }
-        return db.update(
-            TABLE_RECORDS,
-            values,
-            "$COL_ID = ?",
-            arrayOf(record.id.toString())
-        )
-    }
-
-    fun deleteRecordAndReorder(recordId: Long, sheetName: String): Boolean {
-        val db = writableDatabase
-        db.beginTransaction()
-        return try {
-            val deleted = db.delete(TABLE_RECORDS, "$COL_ID = ?", arrayOf(recordId.toString()))
-            if (deleted > 0) {
-                reorderSerialNumbersInternal(db, sheetName)
-                db.setTransactionSuccessful()
-                true
-            } else {
-                false
+    fun importSheetFromCsv(sheetName: String, inputStream: InputStream): Pair<Int, Int> {
+        val rows = mutableListOf<List<String>>()
+        BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8)).use { reader ->
+            var line: String?
+            var first = true
+            while (reader.readLine().also { line = it } != null) {
+                var clean = line!.trim()
+                if (clean.isEmpty()) continue
+                if (first) { clean = clean.removePrefix("\uFEFF"); first = false }
+                rows.add(parseCsvLine(clean))
             }
-        } finally {
-            db.endTransaction()
         }
-    }
-
-    private fun reorderSerialNumbersInternal(db: SQLiteDatabase, sheetName: String) {
-        val cursor = db.rawQuery(
-            "SELECT $COL_ID FROM $TABLE_RECORDS WHERE $COL_SHEET = ? ORDER BY CAST($COL_1 AS INTEGER) ASC, $COL_ID ASC",
-            arrayOf(sheetName)
-        )
-        var serial = 1
-        while (cursor.moveToNext()) {
-            val id = cursor.getLong(0)
-            val cv = ContentValues().apply {
-                put(COL_1, serial.toString())
-            }
-            db.update(TABLE_RECORDS, cv, "$COL_ID = ?", arrayOf(id.toString()))
-            serial++
-        }
-        cursor.close()
-    }
-
-    fun getRecords(
-        sheetName: String,
-        filterColumnIndex: Int = -1,
-        filterValue: String = "",
-        sortColumnIndex: Int = 0,
-        ascending: Boolean = true
-    ): List<ForceRecord> {
-        val list = mutableListOf<ForceRecord>()
-        val db = readableDatabase
-
-        val colNames = arrayOf(COL_1, COL_2, COL_3, COL_4, COL_5, COL_6, COL_7, COL_8, COL_9)
-        val selectionBuilder = StringBuilder("$COL_SHEET = ?")
-        val args = mutableListOf(sheetName)
-
-        if (filterColumnIndex in 0..8 && filterValue.isNotBlank()) {
-            selectionBuilder.append(" AND ${colNames[filterColumnIndex]} LIKE ?")
-            args.add("%${filterValue.trim()}%")
-        }
-
-        val sortCol = if (sortColumnIndex in 0..8) colNames[sortColumnIndex] else COL_1
-        val orderDirection = if (ascending) "ASC" else "DESC"
-        val orderBy = if (sortCol == COL_1 || sortCol == COL_2) {
-            "CAST($sortCol AS INTEGER) $orderDirection, $sortCol $orderDirection"
-        } else {
-            "$sortCol $orderDirection"
-        }
-
-        val cursor = db.query(
-            TABLE_RECORDS,
-            null,
-            selectionBuilder.toString(),
-            args.toTypedArray(),
-            null,
-            null,
-            orderBy
-        )
-
-        while (cursor.moveToNext()) {
-            list.add(cursorToRecord(cursor))
-        }
-        cursor.close()
-        return list
-    }
-
-    fun searchAllSheets(query: String): List<ForceRecord> {
-        val list = mutableListOf<ForceRecord>()
-        val q = query.trim()
-        if (q.isEmpty()) return list
-
-        val db = readableDatabase
-        val like = "%$q%"
-        val sql = """
-            SELECT * FROM $TABLE_RECORDS
-            WHERE $COL_2 LIKE ? OR $COL_3 LIKE ? OR $COL_4 LIKE ?
-               OR $COL_5 LIKE ? OR $COL_6 LIKE ? OR $COL_7 LIKE ?
-               OR $COL_8 LIKE ? OR $COL_9 LIKE ?
-            ORDER BY $COL_SHEET ASC, CAST($COL_1 AS INTEGER) ASC
-        """.trimIndent()
-
-        val cursor = db.rawQuery(sql, arrayOf(like, like, like, like, like, like, like, like))
-        while (cursor.moveToNext()) {
-            list.add(cursorToRecord(cursor))
-        }
-        cursor.close()
-        return list
+        return importRows(sheetName, rows)
     }
 
     private fun cursorToRecord(cursor: android.database.Cursor): ForceRecord {
@@ -243,101 +197,6 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         )
     }
 
-    fun exportSheetToCsv(sheetName: String, outputStream: OutputStream): Int {
-        val headers = SheetConfig.sheets[sheetName] ?: return 0
-        val records = getRecords(sheetName, sortColumnIndex = 0, ascending = true)
-
-        outputStream.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-        val writer = OutputStreamWriter(outputStream, StandardCharsets.UTF_8)
-
-        writer.append(headers.joinToString(",") { escapeCsv(it) })
-        writer.append("\n")
-
-        for (r in records) {
-            val row = listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
-            writer.append(row.joinToString(",") { escapeCsv(it) })
-            writer.append("\n")
-        }
-        writer.flush()
-        writer.close()
-        return records.size
-    }
-
-    fun importSheetFromCsv(sheetName: String, inputStream: InputStream): Pair<Int, Int> {
-        var addedCount = 0
-        var skippedCount = 0
-
-        val reader = BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8))
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            var lineIndex = 0
-            var line: String?
-            while (reader.readLine().also { line = it } != null) {
-                var cleanLine = line!!.trim()
-                if (cleanLine.isEmpty()) continue
-                if (lineIndex == 0) {
-                    cleanLine = cleanLine.removePrefix("\uFEFF")
-                    lineIndex++
-                    if (cleanLine.contains("Ø§Ù„Ø±Ù‚Ù… Ø§Ù„Ù…Ø³Ù„Ø³Ù„") || cleanLine.contains("Ø§Ù„Ø±Ù‚Ù… Ø§Ù„Ø¹Ø³ÙƒØ±ÙŠ")) {
-                        continue
-                    }
-                }
-                lineIndex++
-
-                val cols = parseCsvLine(cleanLine)
-                if (cols.size < 4) {
-                    skippedCount++
-                    continue
-                }
-
-                val militaryId = cols[1].trim()
-                val rank = cols[2].trim()
-                val fullName = cols[3].trim()
-
-                if (militaryId.isEmpty() || rank.isEmpty() || fullName.isEmpty()) {
-                    skippedCount++
-                    continue
-                }
-
-                if (isMilitaryIdExists(sheetName, militaryId)) {
-                    skippedCount++
-                    continue
-                }
-
-                val values = ContentValues().apply {
-                    put(COL_SHEET, sheetName)
-                    put(COL_1, "0")
-                    put(COL_2, militaryId)
-                    put(COL_3, rank)
-                    put(COL_4, fullName)
-                    put(COL_5, cols.getOrElse(4) { "" }.trim())
-                    put(COL_6, cols.getOrElse(5) { "" }.trim())
-                    put(COL_7, cols.getOrElse(6) { "" }.trim())
-                    put(COL_8, cols.getOrElse(7) { "" }.trim())
-                    put(COL_9, cols.getOrElse(8) { "" }.trim())
-                }
-                db.insert(TABLE_RECORDS, null, values)
-                addedCount++
-            }
-            reorderSerialNumbersInternal(db, sheetName)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-            reader.close()
-        }
-        return Pair(addedCount, skippedCount)
-    }
-
-    private fun escapeCsv(value: String): String {
-        val cleaned = value.replace("\r", " ").replace("\n", " ")
-        return if (cleaned.contains(",") || cleaned.contains("\"")) {
-            "\"${cleaned.replace("\"", "\"\"")}\""
-        } else {
-            cleaned
-        }
-    }
-
     private fun parseCsvLine(line: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
@@ -347,22 +206,13 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
             val c = line[i]
             if (inQuotes) {
                 if (c == '\"') {
-                    if (i + 1 < line.length && line[i + 1] == '\"') {
-                        current.append('\"')
-                        i++
-                    } else {
-                        inQuotes = false
-                    }
-                } else {
-                    current.append(c)
-                }
+                    if (i + 1 < line.length && line[i + 1] == '\"') { current.append('\"'); i++ }
+                    else inQuotes = false
+                } else current.append(c)
             } else {
                 when (c) {
                     '\"' -> inQuotes = true
-                    ',' -> {
-                        result.add(current.toString())
-                        current.clear()
-                    }
+                    ',' -> { result.add(current.toString()); current.clear() }
                     else -> current.append(c)
                 }
             }
