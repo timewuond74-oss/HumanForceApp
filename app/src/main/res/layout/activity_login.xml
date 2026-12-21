@@ -43,26 +43,36 @@
         <EditText
             android:id="@+id/etUsername"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="54dp"
             android:hint="اسم المستخدم"
+            android:drawableStart="@drawable/ic_user_icon"
+            android:drawablePadding="10dp"
             android:gravity="center"
             android:textAlignment="center"
-            android:background="@drawable/bg_input_rounded"
-            android:padding="12dp"
-            android:textSize="15sp"
+            android:background="@drawable/bg_input_attractive"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A"
             android:inputType="text"
             android:layout_marginBottom="14dp" />
 
         <EditText
             android:id="@+id/etPassword"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="54dp"
             android:hint="كلمة المرور"
+            android:drawableStart="@drawable/ic_lock_icon"
+            android:drawablePadding="10dp"
             android:gravity="center"
             android:textAlignment="center"
-            android:background="@drawable/bg_input_rounded"
-            android:padding="12dp"
-            android:textSize="15sp"
+            android:background="@drawable/bg_input_attractive"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="#0F172A"
             android:inputType="textPassword"
             android:layout_marginBottom="22dp" />
 
@@ -73,7 +83,7 @@
             android:text="تسجيل الدخول"
             android:textSize="17sp"
             android:textStyle="bold"
-            android:background="@drawable/btn_primary_rounded"
+            android:background="@drawable/btn_blue_vibrant"
             android:textColor="#FFFFFF"
             android:layout_marginBottom="12dp" />
 
@@ -84,18 +94,18 @@
             android:text="تغيير اسم المستخدم وكلمة المرور"
             android:textSize="14sp"
             android:textStyle="bold"
-            android:background="@drawable/btn_secondary_rounded"
+            android:background="@drawable/btn_blue_vibrant"
             android:textColor="#FFFFFF"
             android:layout_marginBottom="10dp" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnRestoreBackup"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:text="استعادة نسخة احتياطية"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold"
-            android:background="@drawable/btn_teal_rounded"
+            android:background="@drawable/btn_green_rounded"
             android:textColor="#FFFFFF" />
 
     </LinearLayout>
