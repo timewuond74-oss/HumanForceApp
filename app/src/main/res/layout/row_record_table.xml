@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="40dp"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:layoutDirection="rtl">
+
+    <TextView android:id="@+id/tvColSerial" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.14" android:textColor="#0F172A" android:textStyle="bold" android:textSize="12sp" android:gravity="center" />
+    <TextView android:id="@+id/tvColMilitary" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.24" android:textColor="#1E40AF" android:textStyle="bold" android:textSize="12sp" android:gravity="center" />
+    <TextView android:id="@+id/tvColRank" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.20" android:textColor="#334155" android:textSize="12sp" android:gravity="center" />
+    <TextView android:id="@+id/tvColName" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.42" android:textColor="#0F172A" android:textStyle="bold" android:textSize="12sp" android:gravity="center" />
+</LinearLayout>
