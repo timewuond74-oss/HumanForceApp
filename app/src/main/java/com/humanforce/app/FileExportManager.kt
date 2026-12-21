@@ -119,7 +119,7 @@ object FileExportManager {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val headerBgPaint = Paint().apply { color = Color.parseColor("#1B365D") }
+        val headerBgPaint = Paint().apply { color = Color.parseColor("#1D4ED8") }
         val headerTextPaint = Paint().apply {
             color = Color.WHITE
             textSize = 9.5f
@@ -284,7 +284,7 @@ object FileExportManager {
                     regex.findAll(content).forEach { m ->
                         sharedStrings.add(unescapeXml(m.groupValues[1]))
                     }
-                } else if (name == "xl/worksheets/sheet1.xml") {
+                } else if (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml") && sheetXml.isEmpty()) {
                     sheetXml = content
                 }
             }

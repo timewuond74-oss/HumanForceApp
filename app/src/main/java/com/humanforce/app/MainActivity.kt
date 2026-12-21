@@ -1,6 +1,9 @@
 package com.humanforce.app
 
+import android.Manifest
 import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -17,6 +20,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -48,6 +53,18 @@ class MainActivity : AppCompatActivity() {
     private var selectedRecord: ForceRecord? = null
     private var isGlobalSearchMode: Boolean = false
     private var importModeIsExcel: Boolean = true
+    private var pendingExportAction: (() -> Unit)? = null
+
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            pendingExportAction?.invoke()
+            pendingExportAction = null
+        } else {
+            Toast.makeText(this, "يجب منح صلاحية الوصول للتخزين لحفظ الملفات", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val importFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -63,10 +80,10 @@ class MainActivity : AppCompatActivity() {
                     }
                     FileExportManager.performAutoBackup(this, dbHelper)
                     loadSheetRecords()
-                    Toast.makeText(this, "تم استيراد $added سجل، وتجاهل $skipped", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم استيراد $added سجل بنجاح، وتجاهل $skipped", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(this, "خطأ في الاستيراد: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "خطأ أثناء الاستيراد: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -120,13 +137,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinners() {
-        val sheetAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, SheetConfig.sheetNames)
-        sheetAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, SheetConfig.sheetNames)
+        sheetAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
         comboBox1.adapter = sheetAdapter
 
-        val sortOptions = listOf("الترتيب: الأقدم أولاً", "الترتيب: الأحدث أولاً", "الاسم (أ - ي)", "الرتبة")
-        val sortAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, sortOptions)
-        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val sortOptions = listOf(
+            "الترتيب الافتراضي (حسب التسلسل)",
+            "تصاعدي (1 - 9 / أ - ي)",
+            "تنازلي (9 - 1 / ي - أ)",
+            "حسب الرتبة",
+            "حسب الرقم العسكري"
+        )
+        val sortAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, sortOptions)
+        sortAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
         spinnerSortOrder.adapter = sortAdapter
     }
 
@@ -144,21 +167,33 @@ class MainActivity : AppCompatActivity() {
         btnDelete.setOnClickListener { handleDeleteRecord() }
         btnGlobalSearch.setOnClickListener { handleGlobalSearch() }
         btnApplyFilter.setOnClickListener { applyFilterAndSort() }
+
         btnResetFilter.setOnClickListener {
+            clearInputs()
             etFilterValue.setText("")
+            etSearchQuery.setText("")
             spinnerSortOrder.setSelection(0)
             isGlobalSearchMode = false
             loadSheetRecords()
+            Toast.makeText(this, "تم تصفير جميع الحقول", Toast.LENGTH_SHORT).show()
         }
 
-        btnExportData.setOnClickListener { showExportDialog() }
-        btnImportData.setOnClickListener { showImportDialog() }
+        btnExportData.setOnClickListener {
+            runWithStoragePermission { showExportDialog() }
+        }
+
+        btnImportData.setOnClickListener {
+            showImportDialog()
+        }
+
         btnSavePdf.setOnClickListener {
-            try {
-                val path = FileExportManager.exportToPdf(this, currentSheet, displayedRecords)
-                Toast.makeText(this, "تم حفظ PDF في:\n$path", Toast.LENGTH_LONG).show()
-            } catch (e: Exception) {
-                Toast.makeText(this, "فشل حفظ PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+            runWithStoragePermission {
+                try {
+                    val path = FileExportManager.exportToPdf(this, currentSheet, displayedRecords)
+                    Toast.makeText(this, "تم حفظ ملف PDF في:\n$path", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "فشل حفظ PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -173,6 +208,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun runWithStoragePermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingExportAction = action
+                storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                return
+            }
+        }
+        action()
+    }
+
     private fun switchSheet(sheetName: String) {
         currentSheet = sheetName
         isGlobalSearchMode = false
@@ -184,8 +232,8 @@ class MainActivity : AppCompatActivity() {
             if (i < labelBoxes.size) labelBoxes[i].setText(headers[i])
         }
 
-        val filterAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, headers)
-        filterAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        val filterAdapter = ArrayAdapter(this, R.layout.spinner_item_bold, headers)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_item_bold)
         spinnerFilterCol.adapter = filterAdapter
 
         clearInputs()
@@ -238,10 +286,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         list = when (spinnerSortOrder.selectedItemPosition) {
-            1 -> list.reversed()
-            2 -> list.sortedBy { it.col4 }
+            1 -> list.sortedBy { it.col4 }
+            2 -> list.sortedByDescending { it.col4 }
             3 -> list.sortedBy { it.col3 }
-            else -> list
+            4 -> list.sortedBy { it.col2 }
+            else -> list.sortedBy { it.col1.toIntOrNull() ?: 0 }
         }
 
         displayedRecords = list
@@ -354,6 +403,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showExportDialog() {
+        if (displayedRecords.isEmpty()) {
+            Toast.makeText(this, "لا توجد بيانات في الجدول لتصديرها", Toast.LENGTH_SHORT).show()
+            return
+        }
         val options = arrayOf("تصدير كملف Excel (.xlsx)", "تصدير كملف CSV (.csv)")
         AlertDialog.Builder(this)
             .setTitle("تصدير بيانات [$currentSheet]")
@@ -364,9 +417,9 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         FileExportManager.exportToCsv(this, currentSheet, displayedRecords)
                     }
-                    Toast.makeText(this, "تم التصدير إلى:\n$path", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم التصدير بنجاح إلى:\n$path", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
-                    Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
             .show()
