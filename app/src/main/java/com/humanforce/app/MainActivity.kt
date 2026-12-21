@@ -24,8 +24,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnEdit: Button
     private lateinit var btnDelete: Button
     private lateinit var btnGlobalSearch: Button
-    private lateinit var btnExportCsv: Button
-    private lateinit var btnImportCsv: Button
+    private lateinit var btnExportData: Button
+    private lateinit var btnImportData: Button
 
     private lateinit var spinnerFilterCol: Spinner
     private lateinit var spinnerSortOrder: Spinner
@@ -36,7 +36,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var labelBoxes: List<EditText>
     private lateinit var inputBoxes: List<EditText>
 
-    private lateinit var listBox2: ListView
     private lateinit var listBox1: ListView
     private lateinit var tvListStatus: TextView
 
@@ -99,8 +98,8 @@ class MainActivity : AppCompatActivity() {
         btnEdit = findViewById(R.id.commandButton2)
         btnDelete = findViewById(R.id.commandButton3)
         btnGlobalSearch = findViewById(R.id.commandButton4)
-        btnExportCsv = findViewById(R.id.btnExportCsv)
-        btnImportCsv = findViewById(R.id.btnImportCsv)
+        btnExportData = findViewById(R.id.btnExportData)
+        btnImportData = findViewById(R.id.btnImportData)
 
         spinnerFilterCol = findViewById(R.id.spinnerFilterCol)
         spinnerSortOrder = findViewById(R.id.spinnerSortOrder)
@@ -132,7 +131,6 @@ class MainActivity : AppCompatActivity() {
             findViewById(R.id.textBox9)
         )
 
-        listBox2 = findViewById(R.id.listBox2)
         listBox1 = findViewById(R.id.listBox1)
         tvListStatus = findViewById(R.id.tvListStatus)
     }
@@ -218,11 +216,11 @@ class MainActivity : AppCompatActivity() {
             resetFormAndReload()
         }
 
-        btnExportCsv.setOnClickListener {
+        btnExportData.setOnClickListener {
             exportCsvLauncher.launch("${currentSheet}_بيانات.csv")
         }
 
-        btnImportCsv.setOnClickListener {
+        btnImportData.setOnClickListener {
             importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel"))
         }
 
@@ -380,7 +378,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val summary = listOf("[${record.sheetName}] م:${record.col1} | عسكري:${record.col2} | ${record.col3} / ${record.col4}")
-        listBox2.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, summary)
     }
 
     private fun resetFormAndReload() {
@@ -391,7 +388,6 @@ class MainActivity : AppCompatActivity() {
             inputBoxes[i].setText("")
             inputBoxes[i].error = null
         }
-        listBox2.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_list_item_1,
             listOf("وضع الإضافة الجديدة - الشيت: $currentSheet (التسلسل التالي: $nextSerial)")
