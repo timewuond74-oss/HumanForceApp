@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="42dp"
+    android:minHeight="46dp"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/bg_table_cell_black_border"
@@ -16,7 +16,7 @@
         android:padding="6dp"
         android:textColor="#0F172A"
         android:textStyle="bold"
-        android:textSize="13sp"
+        android:textSize="15sp"
         android:gravity="center" />
 
     <View
@@ -32,7 +32,7 @@
         android:padding="6dp"
         android:textColor="#1E40AF"
         android:textStyle="bold"
-        android:textSize="13sp"
+        android:textSize="15sp"
         android:gravity="center" />
 
     <View
@@ -46,8 +46,9 @@
         android:layout_height="match_parent"
         android:layout_weight="0.20"
         android:padding="6dp"
-        android:textColor="#334155"
-        android:textSize="13sp"
+        android:textColor="#0F172A"
+        android:textStyle="bold"
+        android:textSize="15sp"
         android:gravity="center" />
 
     <View
@@ -63,7 +64,7 @@
         android:padding="6dp"
         android:textColor="#0F172A"
         android:textStyle="bold"
-        android:textSize="13sp"
+        android:textSize="15sp"
         android:gravity="center" />
 
 </LinearLayout>

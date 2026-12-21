@@ -15,13 +15,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="نظام إدارة القوى البشرية"
-            android:textSize="20sp"
+            android:textSize="21sp"
             android:textStyle="bold"
             android:textColor="#102A43"
             android:gravity="center"
             android:layout_marginBottom="10dp" />
 
-        <!-- الصف الأول: قائمة الشيتات المنسدلة (يمين) + زر تصفير الحقول البرتقالي (يسار) -->
+        <!-- الصف الأول: زر اختيار القوائم بالازرق (#1E90FF) يمين + زر تصفير الحقول بالبنفسجي (#663399) يسار -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -35,7 +35,7 @@
                 android:layout_weight="0.62"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:background="@drawable/bg_input_attractive"
+                android:background="@drawable/bg_spinner_sheets_blue"
                 android:paddingStart="10dp"
                 android:paddingEnd="6dp"
                 android:layout_marginEnd="8dp">
@@ -63,11 +63,11 @@
                 android:text="تصفير الحقول"
                 android:textSize="14sp"
                 android:textStyle="bold"
-                android:background="@drawable/btn_orange_rounded"
+                android:background="@drawable/btn_reset_purple"
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- الصف الثاني: حقل البحث + زر البحث الشامل الأزرق -->
+        <!-- الصف الثاني: حقل البحث + زر البحث الشامل -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -81,10 +81,13 @@
                 android:layout_height="46dp"
                 android:layout_weight="1"
                 android:hint="بحث شامل في جميع الكشوفات..."
+                android:gravity="center"
+                android:textAlignment="center"
                 android:background="@drawable/bg_input_attractive"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:textSize="14sp"
+                android:textStyle="bold"
                 android:textColor="#0F172A"
                 android:layout_marginEnd="8dp" />
 
@@ -102,7 +105,7 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- بطاقة التصفية والترتيب -->
+        <!-- بطاقة التصفية والترتيب (#4682B4) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -112,95 +115,95 @@
             android:layout_marginBottom="10dp">
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:weightSum="2" android:layout_marginBottom="6dp">
-                <Spinner android:id="@+id/spinnerFilterCol" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/bg_input_attractive" android:layout_marginEnd="4dp" />
-                <Spinner android:id="@+id/spinnerSortOrder" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/bg_input_attractive" />
+                <Spinner android:id="@+id/spinnerFilterCol" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/bg_spinner_sort_steelblue" android:layout_marginEnd="4dp" />
+                <Spinner android:id="@+id/spinnerSortOrder" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:background="@drawable/bg_spinner_sort_steelblue" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:weightSum="10">
-                <EditText android:id="@+id/etFilterValue" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="6.5" android:hint="قيمة التصفية..." android:background="@drawable/bg_input_attractive" android:paddingStart="10dp" android:paddingEnd="10dp" android:textSize="13sp" android:textColor="#0F172A" android:layout_marginEnd="6dp" />
+                <EditText android:id="@+id/etFilterValue" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="6.5" android:hint="قيمة التصفية..." android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_input_attractive" android:paddingStart="10dp" android:paddingEnd="10dp" android:textSize="14sp" android:textStyle="bold" android:textColor="#0F172A" android:layout_marginEnd="6dp" />
                 <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnApplyFilter" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="3.5" android:text="تصفية" android:textSize="14sp" android:textStyle="bold" android:background="@drawable/btn_blue_vibrant" android:textColor="#FFFFFF" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- حقل الرقم المتسلسل بحدود واضحة + شارة اسم الشيت باللون الأزرق -->
+        <!-- حقل الرقم المتسلسل + حقل اظهار القوائم بنفس اللون والحدود -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox10" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox10" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
             <LinearLayout android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:orientation="horizontal" android:weightSum="2">
-                <EditText android:id="@+id/textBox1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:enabled="false" android:focusable="false" android:textColor="#0D47A1" android:textStyle="bold" android:textSize="15sp" android:gravity="center" android:background="@drawable/bg_serial_bordered" android:padding="4dp" android:layout_marginEnd="6dp" />
-                <TextView android:id="@+id/tvCurrentSheetBadge" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="الضباط" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:background="@drawable/bg_sheet_badge_blue" android:padding="4dp" />
+                <EditText android:id="@+id/textBox1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:enabled="false" android:focusable="false" android:textColor="#0D47A1" android:textStyle="bold" android:textSize="15sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_serial_bordered" android:padding="4dp" android:layout_marginEnd="6dp" />
+                <TextView android:id="@+id/tvCurrentSheetBadge" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="الضباط" android:textColor="#0D47A1" android:textStyle="bold" android:textSize="15sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_serial_bordered" android:padding="4dp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- الحقول الثمانية الباقية مع تحديد حقول التسمية -->
+        <!-- الحقول الثمانية مع توسيط الخط وجعل جميع الخطوط بولد -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox11" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox2" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox11" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox2" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox12" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox3" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox12" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox3" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox13" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox4" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox13" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox4" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox14" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox5" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox14" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox5" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox15" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox6" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox15" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox6" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox16" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox7" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox16" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox7" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="6dp">
-            <EditText android:id="@+id/textBox17" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox8" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox17" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox8" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="10dp">
-            <EditText android:id="@+id/textBox18" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="13sp" android:gravity="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
-            <EditText android:id="@+id/textBox9" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="14sp" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/textBox18" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.4" android:enabled="false" android:focusable="false" android:textColor="#102A43" android:textStyle="bold" android:textSize="14sp" android:gravity="center" android:textAlignment="center" android:background="@drawable/bg_label_bordered" android:padding="6dp" android:layout_marginEnd="6dp" />
+            <EditText android:id="@+id/textBox9" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="0.6" android:textSize="15sp" android:textStyle="bold" android:gravity="center" android:textAlignment="center" android:textColor="#0F172A" android:background="@drawable/bg_input_attractive" android:paddingStart="12dp" android:paddingEnd="12dp" />
         </LinearLayout>
 
-        <!-- أزرار: إضافة (أخضر) - تعديل (أزرق) - حذف (أحمر) -->
+        <!-- أزرار: إضافة (#18653c) - تعديل (أزرق) - حذف (#B31807) -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:weightSum="3" android:layout_marginBottom="8dp">
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/commandButton1" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="إضافة" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/btn_green_rounded" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/commandButton1" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="إضافة" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/btn_add_custom" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
             <androidx.appcompat.widget.AppCompatButton android:id="@+id/commandButton2" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="تعديل" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/btn_blue_vibrant" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/commandButton3" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="حذف" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/btn_red_rounded" android:textColor="#FFFFFF" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/commandButton3" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="حذف" android:textSize="15sp" android:textStyle="bold" android:background="@drawable/btn_delete_custom" android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- أزرار: تصدير (أخضر فاتح) - استيراد (أخضر فاتح) - حفظ PDF (أحمر فاتح) -->
+        <!-- أزرار: حفظ PDF (في الجانب الأيمن) - تصدير (#23bfdc) - استيراد (#23bfdc) -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:weightSum="3" android:layout_marginBottom="12dp">
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnExportData" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="تصدير بيانات" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_light_green" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnImportData" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="استيراد بيانات" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_light_green" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSavePdf" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="حفظ PDF" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_light_red" android:textColor="#FFFFFF" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnSavePdf" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="حفظ PDF" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_light_red" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnExportData" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="تصدير بيانات" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_export_cyan" android:textColor="#FFFFFF" android:layout_marginEnd="6dp" />
+            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnImportData" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="استيراد بيانات" android:textSize="13sp" android:textStyle="bold" android:background="@drawable/btn_export_cyan" android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <TextView android:id="@+id/tvListStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="قائمة [الضباط] - العدد: (0)" android:textStyle="bold" android:textSize="15sp" android:textColor="#102A43" android:layout_marginBottom="6dp" />
+        <TextView android:id="@+id/tvListStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="قائمة [الضباط] - العدد: (0)" android:textStyle="bold" android:textSize="16sp" android:textColor="#102A43" android:layout_marginBottom="6dp" />
 
-        <!-- جدول العرض بحدود سوداء فاصلة بين الصفوف والأعمدة -->
+        <!-- جدول العرض بخط أكبر وبولد وحدود سوداء واضحة -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_table_container">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal" android:background="@drawable/bg_table_header_blue" android:gravity="center_vertical">
-                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.14" android:text="م" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:gravity="center" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:background="@drawable/bg_table_header_blue" android:gravity="center_vertical">
+                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.14" android:text="م" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                 <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
-                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.24" android:text="الرقم العسكري" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:gravity="center" />
+                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.24" android:text="الرقم العسكري" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                 <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
-                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.20" android:text="الرتبة" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:gravity="center" />
+                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.20" android:text="الرتبة" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                 <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
-                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.42" android:text="الاسم" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="13sp" android:gravity="center" />
+                <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.42" android:text="الاسم" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
             </LinearLayout>
 
-            <ListView android:id="@+id/listBox1" android:layout_width="match_parent" android:layout_height="280dp" android:nestedScrollingEnabled="true" android:divider="#000000" android:dividerHeight="1dp" android:background="#FFFFFF" />
+            <ListView android:id="@+id/listBox1" android:layout_width="match_parent" android:layout_height="290dp" android:nestedScrollingEnabled="true" android:divider="#000000" android:dividerHeight="1dp" android:background="#FFFFFF" />
         </LinearLayout>
 
     </LinearLayout>

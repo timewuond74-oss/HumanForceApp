@@ -15,35 +15,49 @@
 
         <ImageView
             android:id="@+id/ivAppLogo3D"
-            android:layout_width="115dp"
-            android:layout_height="115dp"
+            android:layout_width="110dp"
+            android:layout_height="110dp"
             android:src="@drawable/ic_logo_3d"
-            android:layout_marginBottom="14dp" />
+            android:layout_marginBottom="10dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="نظام إدارة القوى البشرية"
-            android:textSize="24sp"
+            android:textSize="23sp"
             android:textStyle="bold"
             android:textColor="#102A43"
             android:gravity="center"
-            android:layout_marginBottom="4dp" />
+            android:layout_marginBottom="2dp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Ameen Alkazme"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold"
             android:textColor="#1E6091"
             android:gravity="center"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginBottom="12dp" />
+
+        <!-- شريط حالة الترخيص والأيام المتبقية -->
+        <TextView
+            android:id="@+id/tvLoginLicenseBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="حالة الترخيص"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="#18653c"
+            android:gravity="center"
+            android:background="@drawable/bg_serial_bordered"
+            android:padding="8dp"
+            android:layout_marginBottom="16dp" />
 
         <EditText
             android:id="@+id/etUsername"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
+            android:layout_height="52dp"
             android:hint="اسم المستخدم"
             android:drawableStart="@drawable/ic_user_icon"
             android:drawablePadding="10dp"
@@ -56,12 +70,12 @@
             android:textStyle="bold"
             android:textColor="#0F172A"
             android:inputType="text"
-            android:layout_marginBottom="14dp" />
+            android:layout_marginBottom="12dp" />
 
         <EditText
             android:id="@+id/etPassword"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
+            android:layout_height="52dp"
             android:hint="كلمة المرور"
             android:drawableStart="@drawable/ic_lock_icon"
             android:drawablePadding="10dp"
@@ -74,23 +88,23 @@
             android:textStyle="bold"
             android:textColor="#0F172A"
             android:inputType="textPassword"
-            android:layout_marginBottom="22dp" />
+            android:layout_marginBottom="18dp" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnLogin"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="50dp"
             android:text="تسجيل الدخول"
             android:textSize="17sp"
             android:textStyle="bold"
             android:background="@drawable/btn_blue_vibrant"
             android:textColor="#FFFFFF"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="10dp" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnChangeCredentials"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="46dp"
             android:text="تغيير اسم المستخدم وكلمة المرور"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -101,11 +115,22 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnRestoreBackup"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
+            android:layout_height="46dp"
             android:text="استعادة نسخة احتياطية"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold"
-            android:background="@drawable/btn_green_rounded"
+            android:background="@drawable/btn_restore_seagreen"
+            android:textColor="#FFFFFF"
+            android:layout_marginBottom="10dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnManageLicense"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:text="إدارة الترخيص / التجديد"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/btn_reset_purple"
             android:textColor="#FFFFFF" />
 
     </LinearLayout>
