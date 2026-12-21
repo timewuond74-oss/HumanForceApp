@@ -38,20 +38,19 @@
             android:textStyle="bold"
             android:textColor="#1E6091"
             android:gravity="center"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="10dp" />
 
-        <!-- شريط حالة الترخيص والأيام المتبقية -->
+        <!-- نص الفترة التجريبية أو التحذير بدون حقل أو إطار -->
         <TextView
             android:id="@+id/tvLoginLicenseBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="حالة الترخيص"
-            android:textSize="13sp"
+            android:text="الفترة التجريبية المجانية"
+            android:textSize="14sp"
             android:textStyle="bold"
             android:textColor="#18653c"
             android:gravity="center"
-            android:background="@drawable/bg_serial_bordered"
-            android:padding="8dp"
+            android:padding="6dp"
             android:layout_marginBottom="16dp" />
 
         <EditText
@@ -120,17 +119,6 @@
             android:textSize="14sp"
             android:textStyle="bold"
             android:background="@drawable/btn_restore_seagreen"
-            android:textColor="#FFFFFF"
-            android:layout_marginBottom="10dp" />
-
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnManageLicense"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:text="إدارة الترخيص / التجديد"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:background="@drawable/btn_reset_purple"
             android:textColor="#FFFFFF" />
 
     </LinearLayout>

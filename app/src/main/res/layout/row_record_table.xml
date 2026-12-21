@@ -14,7 +14,7 @@
         android:layout_height="match_parent"
         android:layout_weight="0.14"
         android:padding="6dp"
-        android:textColor="#0F172A"
+        android:textColor="#000000"
         android:textStyle="bold"
         android:textSize="15sp"
         android:gravity="center" />
@@ -30,7 +30,7 @@
         android:layout_height="match_parent"
         android:layout_weight="0.24"
         android:padding="6dp"
-        android:textColor="#1E40AF"
+        android:textColor="#000000"
         android:textStyle="bold"
         android:textSize="15sp"
         android:gravity="center" />
@@ -46,7 +46,7 @@
         android:layout_height="match_parent"
         android:layout_weight="0.20"
         android:padding="6dp"
-        android:textColor="#0F172A"
+        android:textColor="#000000"
         android:textStyle="bold"
         android:textSize="15sp"
         android:gravity="center" />
@@ -62,7 +62,7 @@
         android:layout_height="match_parent"
         android:layout_weight="0.42"
         android:padding="6dp"
-        android:textColor="#0F172A"
+        android:textColor="#000000"
         android:textStyle="bold"
         android:textSize="15sp"
         android:gravity="center" />
