@@ -10,7 +10,7 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 
-class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
     companion object {
         private const val DATABASE_NAME = "HumanForce.db"
@@ -221,18 +221,40 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DATABASE_NAME
         }
     }
 
+    private fun isHeaderRow(row: List<String>): Boolean {
+        val c0 = row.getOrElse(0) { "" }.trim()
+        val c1 = row.getOrElse(1) { "" }.trim()
+        val c3 = row.getOrElse(3) { "" }.trim()
+        return c0 == "م" ||
+            c0.equals("id", ignoreCase = true) ||
+            c0.equals("no", ignoreCase = true) ||
+            c1.contains("الرقم") ||
+            c1.contains("رقم") ||
+            c3.contains("الاسم") ||
+            c3.contains("اسم") ||
+            c1.toLongOrNull() == null
+    }
+
     fun importRows(sheetName: String, rows: List<List<String>>): Pair<Int, Int> {
         var added = 0
         var skipped = 0
+        if (rows.isEmpty()) return Pair(0, 0)
+
+        val firstRow = rows.first()
+        val hasHeader = firstRow.size >= 2 && isHeaderRow(firstRow)
+        if (hasHeader) {
+            SheetConfig.updateSheetHeaders(appContext, sheetName, firstRow)
+        }
+
         val db = writableDatabase
         db.beginTransaction()
         try {
             for ((index, row) in rows.withIndex()) {
-                if (row.size < 4) {
-                    skipped++
+                if (index == 0 && hasHeader) {
                     continue
                 }
-                if (index == 0 && (row[0].trim() == "م" || row[1].contains("الرقم"))) {
+                if (row.size < 4) {
+                    skipped++
                     continue
                 }
                 val milId = row.getOrElse(1) { "" }.trim()

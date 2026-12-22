@@ -1,5 +1,7 @@
 package com.humanforce.app
 
+import android.content.Context
+
 data class ForceRecord(
     val id: Long = 0,
     val sheetName: String,
@@ -15,7 +17,9 @@ data class ForceRecord(
 )
 
 object SheetConfig {
-    val sheets = linkedMapOf(
+    private const val PREFS_NAME = "SheetHeadersPrefs"
+
+    val defaultSheets = linkedMapOf(
         "الضباط" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة", "الوظيفة", "مكان وتاريخ الميلاد", "رقم البطاقة الذكية", "ملاحظات"),
         "الأفراد" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة", "الوظيفة", "مكان وتاريخ الميلاد", "رقم البطاقة الذكية", "ملاحظات"),
         "الجرحى" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "تاريخ الإصابة", "مكان الإصابة", "نوع الإصابة", "نسبة العجز", "ملاحظات"),
@@ -25,7 +29,46 @@ object SheetConfig {
         "الحالات" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "نوع الحالة", "تاريخ الحالة", "الإجراء المتخذ", "الجهة المختصة", "ملاحظات")
     )
 
+    val sheets = linkedMapOf<String, List<String>>().apply {
+        putAll(defaultSheets)
+    }
+
     val sheetNames: List<String> get() = sheets.keys.toList()
+
+    fun loadSavedHeaders(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        for (sheetName in defaultSheets.keys) {
+            val saved = prefs.getString(sheetName, null)
+            if (!saved.isNullOrBlank()) {
+                val parsed = saved.split("\t")
+                if (parsed.size == 9) {
+                    sheets[sheetName] = parsed
+                }
+            }
+        }
+    }
+
+    fun updateSheetHeaders(context: Context, sheetName: String, importedHeaders: List<String>) {
+        val base = defaultSheets[sheetName] ?: List(9) { "حقل ${it + 1}" }
+        val normalized = (0 until 9).map { idx ->
+            val candidate = importedHeaders.getOrNull(idx)?.trim().orEmpty()
+            if (candidate.isNotEmpty()) candidate else base[idx]
+        }
+        sheets[sheetName] = normalized
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(sheetName, normalized.joinToString("\t"))
+            .apply()
+    }
+
+    fun resetSheetHeaders(context: Context, sheetName: String) {
+        val base = defaultSheets[sheetName] ?: return
+        sheets[sheetName] = base
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(sheetName)
+            .apply()
+    }
 
     fun getIconForSheet(sheetName: String): Int {
         return when (sheetName) {

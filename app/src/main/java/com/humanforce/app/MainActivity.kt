@@ -97,8 +97,10 @@ class MainActivity : AppCompatActivity() {
                         dbHelper.importSheetFromCsv(currentSheet, input)
                     }
                     FileExportManager.performAutoBackup(this, dbHelper)
+                    updateLabelsForSheet(currentSheet)
+                    updateFilterSpinnerOptions(currentSheet)
                     loadSheetRecords()
-                    Toast.makeText(this, "تم استيراد $added سجل بنجاح، وتجاهل $skipped", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم استيراد $added سجل وتحديث عناوين الحقول بنجاح (تجاهل $skipped)", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(this, "خطأ أثناء الاستيراد: ${e.message}", Toast.LENGTH_LONG).show()
@@ -110,6 +112,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        SheetConfig.loadSavedHeaders(this)
         dbHelper = DatabaseHelper(this)
         initViews()
         setupSpinners()
@@ -199,22 +202,21 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun updateFilterSpinnerOptions(sheetName: String) {
+        val headers = SheetConfig.sheets[sheetName] ?: listOf(
+            "م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة", "الوظيفة", "حقل 7", "حقل 8", "حقل 9"
+        )
+        val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
+        spinnerFilterCol.adapter = filterAdapter
+    }
+
     private fun setupSpinners() {
         val sheetAdapter = ArrayAdapter(this, R.layout.spinner_item_white_bold, SheetConfig.sheetNames)
         sheetAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sheets_light)
         comboBox1.adapter = sheetAdapter
 
-        val filterOptions = listOf(
-            "م",
-            "الرقم العسكري",
-            "الرتبة",
-            "الاسم الكامل",
-            "الوحدة",
-            "الوظيفة"
-        )
-        val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, filterOptions)
-        filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
-        spinnerFilterCol.adapter = filterAdapter
+        updateFilterSpinnerOptions(currentSheet)
 
         val sortOptions = listOf(
             "الترتيب الافتراضي",
@@ -259,6 +261,21 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "تم تصفير جميع الحقول", Toast.LENGTH_SHORT).show()
         }
 
+        btnResetFilter.setOnLongClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("استعادة العناوين الافتراضية")
+                .setMessage("هل تريد استعادة عناوين الأعمدة الافتراضية لكشف [$currentSheet]؟")
+                .setPositiveButton("نعم، استعادة") { _, _ ->
+                    SheetConfig.resetSheetHeaders(this, currentSheet)
+                    updateLabelsForSheet(currentSheet)
+                    updateFilterSpinnerOptions(currentSheet)
+                    Toast.makeText(this, "تمت استعادة العناوين الافتراضية بنجاح", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("إلغاء", null)
+                .show()
+            true
+        }
+
         btnExportData.setOnClickListener {
             runWithStoragePermission { showExportDialog() }
         }
@@ -291,6 +308,7 @@ class MainActivity : AppCompatActivity() {
             ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(currentSheet))
             tvCurrentSheetBadge.text = currentSheet
             updateLabelsForSheet(currentSheet)
+            updateFilterSpinnerOptions(currentSheet)
             val idx = SheetConfig.sheetNames.indexOf(currentSheet)
             if (idx >= 0 && comboBox1.selectedItemPosition != idx) {
                 comboBox1.setSelection(idx)
@@ -343,6 +361,7 @@ class MainActivity : AppCompatActivity() {
         ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(sheetName))
         tvCurrentSheetBadge.text = sheetName
         updateLabelsForSheet(sheetName)
+        updateFilterSpinnerOptions(sheetName)
         clearInputs()
         loadSheetRecords()
     }
@@ -423,6 +442,9 @@ class MainActivity : AppCompatActivity() {
                     3 -> r.col4
                     4 -> r.col5
                     5 -> r.col6
+                    6 -> r.col7
+                    7 -> r.col8
+                    8 -> r.col9
                     else -> r.col4
                 }
                 targetVal.contains(filterText, ignoreCase = true)
@@ -578,12 +600,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showImportDialog() {
-        val options = arrayOf("استيراد من ملف Excel (.xlsx)", "استيراد من ملف CSV (.csv)")
+        val options = arrayOf(
+            "استيراد من ملف Excel (.xlsx)",
+            "استيراد من ملف CSV (.csv)",
+            "استعادة العناوين الافتراضية للكشف"
+        )
         AlertDialog.Builder(this)
-            .setTitle("استيراد إلى [$currentSheet]")
+            .setTitle("إدارة بيانات وعناوين [$currentSheet]")
             .setItems(options) { _, which ->
-                importModeIsExcel = (which == 0)
-                importFileLauncher.launch(arrayOf("*/*"))
+                when (which) {
+                    0 -> {
+                        importModeIsExcel = true
+                        importFileLauncher.launch(arrayOf("*/*"))
+                    }
+                    1 -> {
+                        importModeIsExcel = false
+                        importFileLauncher.launch(arrayOf("*/*"))
+                    }
+                    2 -> {
+                        SheetConfig.resetSheetHeaders(this, currentSheet)
+                        updateLabelsForSheet(currentSheet)
+                        updateFilterSpinnerOptions(currentSheet)
+                        Toast.makeText(this, "تمت استعادة العناوين الافتراضية بنجاح", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
             .show()
     }
