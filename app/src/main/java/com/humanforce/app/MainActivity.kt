@@ -280,11 +280,11 @@ class MainActivity : AppCompatActivity() {
 
         listBox1.setOnItemClickListener { _, _, position, _ ->
             val record = displayedRecords[position]
-            selectAndDisplayRecord(record)
+            selectAndDisplayRecord(record, position + 1)
         }
     }
 
-    private fun selectAndDisplayRecord(record: ForceRecord) {
+    private fun selectAndDisplayRecord(record: ForceRecord, displaySerial: Int? = null) {
         selectedRecord = record
         if (record.sheetName != currentSheet) {
             currentSheet = record.sheetName
@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
                 comboBox1.setSelection(idx)
             }
         }
-        populateFields(record)
+        populateFields(record, displaySerial)
     }
 
     private fun runWithStoragePermission(action: () -> Unit) {
@@ -355,8 +355,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun populateFields(r: ForceRecord) {
-        inputBoxes[0].setText(r.col1)
+    private fun populateFields(r: ForceRecord, displaySerial: Int? = null) {
+        inputBoxes[0].setText(displaySerial?.toString() ?: r.col1)
         inputBoxes[1].setText(r.col2)
         inputBoxes[2].setText(r.col3)
         inputBoxes[3].setText(r.col4)
@@ -452,7 +452,7 @@ class MainActivity : AppCompatActivity() {
         refreshListView()
 
         if (displayedRecords.isNotEmpty()) {
-            selectAndDisplayRecord(displayedRecords.first())
+            selectAndDisplayRecord(displayedRecords.first(), 1)
         } else {
             clearInputs()
             Toast.makeText(this, "لم يتم العثور على نتائج مطابقة", Toast.LENGTH_SHORT).show()
@@ -597,7 +597,7 @@ class MainActivity : AppCompatActivity() {
             val view = convertView ?: LayoutInflater.from(this@MainActivity)
                 .inflate(R.layout.row_record_table, parent, false)
             val r = items[position]
-            view.findViewById<TextView>(R.id.tvColSerial).text = r.col1
+            view.findViewById<TextView>(R.id.tvColSerial).text = (position + 1).toString()
             view.findViewById<TextView>(R.id.tvColMilitary).text = r.col2
             view.findViewById<TextView>(R.id.tvColRank).text = r.col3
             view.findViewById<TextView>(R.id.tvColName).text = if (isGlobalSearchMode) "${r.col4} (${r.sheetName})" else r.col4

@@ -71,8 +71,9 @@ object FileExportManager {
             out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
             val sb = StringBuilder()
             sb.append(headers.joinToString(",") { escapeCsv(it) }).append("\n")
-            for (r in records) {
-                val row = listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
+            for ((idx, r) in records.withIndex()) {
+                val serialNumber = (idx + 1).toString()
+                val row = listOf(serialNumber, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
                 sb.append(row.joinToString(",") { escapeCsv(it) }).append("\n")
             }
             out.write(sb.toString().toByteArray(StandardCharsets.UTF_8))
@@ -93,13 +94,33 @@ object FileExportManager {
         )
         val rows = mutableListOf<List<String>>()
         rows.add(headers)
-        for (r in records) {
-            rows.add(listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9))
+        for ((idx, r) in records.withIndex()) {
+            val serialNumber = (idx + 1).toString()
+            rows.add(listOf(serialNumber, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9))
         }
         os.use { out ->
             writeStyledTableXlsx(out, sheetName, rows)
         }
         return savedPath
+    }
+
+    private fun drawFittedTextInOneLine(
+        canvas: Canvas,
+        text: String,
+        centerX: Float,
+        baselineY: Float,
+        maxWidth: Float,
+        basePaint: Paint,
+        minTextSize: Float = 5.5f
+    ) {
+        if (text.isEmpty()) return
+        val paint = Paint(basePaint)
+        var currentSize = paint.textSize
+        while (paint.measureText(text) > maxWidth && currentSize > minTextSize) {
+            currentSize -= 0.3f
+            paint.textSize = currentSize
+        }
+        canvas.drawText(text, centerX, baselineY, paint)
     }
 
     fun exportToPdf(context: Context, sheetName: String, records: List<ForceRecord>): String {
@@ -111,7 +132,7 @@ object FileExportManager {
         val pdfDoc = PdfDocument()
         val pageWidth = 842
         val pageHeight = 595
-        val margin = 24f
+        val margin = 16f
 
         val titlePaint = Paint().apply {
             color = Color.parseColor("#102A43")
@@ -139,7 +160,7 @@ object FileExportManager {
         }
         val altRowPaint = Paint().apply { color = Color.parseColor("#F1F5F9") }
 
-        val weights = floatArrayOf(0.05f, 0.11f, 0.09f, 0.21f, 0.11f, 0.11f, 0.11f, 0.10f, 0.11f)
+        val weights = floatArrayOf(0.04f, 0.09f, 0.07f, 0.31f, 0.09f, 0.10f, 0.10f, 0.10f, 0.10f)
         val tableWidth = pageWidth - (margin * 2)
 
         var pageNum = 1
@@ -147,8 +168,8 @@ object FileExportManager {
         var canvas: Canvas = page.canvas
 
         fun drawPageHeader(c: Canvas): Float {
-            c.drawText("كشف بيانات القوى البشرية - ($sheetName)", pageWidth / 2f, 34f, titlePaint)
-            val top = 48f
+            c.drawText("كشف بيانات القوى البشرية - ($sheetName)", pageWidth / 2f, 32f, titlePaint)
+            val top = 46f
             val h = 26f
             c.drawRect(margin, top, pageWidth - margin, top + h, headerBgPaint)
             var rightX = pageWidth - margin
@@ -156,7 +177,14 @@ object FileExportManager {
                 val colW = tableWidth * weights[i]
                 val leftX = rightX - colW
                 c.drawRect(leftX, top, rightX, top + h, borderPaint)
-                c.drawText(headers[i].take(18), (leftX + rightX) / 2f, top + 17f, headerTextPaint)
+                drawFittedTextInOneLine(
+                    canvas = c,
+                    text = headers[i],
+                    centerX = (leftX + rightX) / 2f,
+                    baselineY = top + 17f,
+                    maxWidth = colW - 4f,
+                    basePaint = headerTextPaint
+                )
                 rightX = leftX
             }
             return top + h
@@ -176,13 +204,21 @@ object FileExportManager {
             if (idx % 2 == 1) {
                 canvas.drawRect(margin, y, pageWidth - margin, y + rowH, altRowPaint)
             }
-            val vals = listOf(r.col1, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
+            val serialNumber = (idx + 1).toString()
+            val vals = listOf(serialNumber, r.col2, r.col3, r.col4, r.col5, r.col6, r.col7, r.col8, r.col9)
             var rightX = pageWidth - margin
             for (i in 0 until 9) {
                 val colW = tableWidth * weights[i]
                 val leftX = rightX - colW
                 canvas.drawRect(leftX, y, rightX, y + rowH, borderPaint)
-                canvas.drawText(vals[i].take(22), (leftX + rightX) / 2f, y + 15f, rowTextPaint)
+                drawFittedTextInOneLine(
+                    canvas = canvas,
+                    text = vals[i],
+                    centerX = (leftX + rightX) / 2f,
+                    baselineY = y + 15f,
+                    maxWidth = colW - 4f,
+                    basePaint = rowTextPaint
+                )
                 rightX = leftX
             }
             y += rowH
@@ -365,7 +401,6 @@ object FileExportManager {
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>""")
 
-            // تنسيق جدول Excel: رأس أزرق بخط أبيض عريض، وحدود سوداء لكافة الخلايا، وتوسيط النصوص
             addEntry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="2">
