@@ -1,6 +1,7 @@
 package com.humanforce.app
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -24,17 +25,20 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var dbHelper: DatabaseHelper
     private lateinit var licenseStore: LicenseStore
 
-    private val restoreLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val count = FileExportManager.restoreBackupFromStream(this, dbHelper, input)
-                    Toast.makeText(this, "تمت استعادة $count سجل بنجاح", Toast.LENGTH_LONG).show()
+    private val restoreIntentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uri: Uri? = result.data?.data
+            if (uri != null) {
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val count = FileExportManager.restoreBackupFromStream(this, dbHelper, input)
+                        Toast.makeText(this, "تمت استعادة $count سجل بنجاح", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(this, "فشل الاستعادة: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-            } catch (e: Exception) {
-                Toast.makeText(this, "فشل الاستعادة: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -101,28 +105,34 @@ class LoginActivity : AppCompatActivity() {
         btnChange.setOnClickListener { showChangeCredentialsDialog(prefs) }
 
         btnRestore.setOnClickListener {
-            Toast.makeText(this, "اختر ملف النسخة الاحتياطية من مجلد النسخ الاحتياطي", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "اختر ملف النسخة الاحتياطية من مجلد النسخ الاحتياطي", Toast.LENGTH_SHORT).show()
             openBackupFolderPicker()
         }
     }
 
     private fun openBackupFolderPicker() {
         try {
-            val backupDir = FileExportManager.getAppSubFolder(this, "النسخ الاحتياطي")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val docId = "primary:ادارة القوى البشرية/النسخ الاحتياطي"
-                val initialUri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
+            FileExportManager.getAppSubFolder(this, "النسخ الاحتياطي")
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val docId = "primary:ادارة القوى البشرية/النسخ الاحتياطي"
+                    val initialUri = DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        docId
+                    )
                     putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
                 }
-                restoreLauncher.launch(arrayOf("*/*"))
-                return
             }
-        } catch (_: Exception) {
+            restoreIntentLauncher.launch(intent)
+        } catch (e: Exception) {
+            val fallbackIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            restoreIntentLauncher.launch(fallbackIntent)
         }
-        restoreLauncher.launch(arrayOf("*/*"))
     }
 
     override fun onResume() {

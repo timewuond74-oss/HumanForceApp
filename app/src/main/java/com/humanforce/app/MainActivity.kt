@@ -204,12 +204,23 @@ class MainActivity : AppCompatActivity() {
         sheetAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sheets_light)
         comboBox1.adapter = sheetAdapter
 
+        val filterOptions = listOf(
+            "م",
+            "الرقم العسكري",
+            "الرتبة",
+            "الاسم الكامل",
+            "الوحدة",
+            "الوظيفة"
+        )
+        val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, filterOptions)
+        filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
+        spinnerFilterCol.adapter = filterAdapter
+
         val sortOptions = listOf(
-            "الترتيب الافتراضي (حسب التسلسل)",
-            "تصاعدي (1 - 9 / أ - ي)",
-            "تنازلي (9 - 1 / ي - أ)",
+            "الترتيب الافتراضي",
+            "حسب الرقم العسكري",
             "حسب الرتبة",
-            "حسب الرقم العسكري"
+            "حسب الاسم الكامل"
         )
         val sortAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, sortOptions)
         sortAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
@@ -241,6 +252,7 @@ class MainActivity : AppCompatActivity() {
             clearInputs()
             etFilterValue.setText("")
             etSearchQuery.setText("")
+            spinnerFilterCol.setSelection(0)
             spinnerSortOrder.setSelection(0)
             isGlobalSearchMode = false
             loadSheetRecords()
@@ -323,9 +335,6 @@ class MainActivity : AppCompatActivity() {
             tvHeaderCol3.text = headers[2]
             tvHeaderCol4.text = headers[3]
         }
-        val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
-        filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
-        spinnerFilterCol.adapter = filterAdapter
     }
 
     private fun switchSheet(sheetName: String) {
@@ -364,6 +373,38 @@ class MainActivity : AppCompatActivity() {
         refreshListView()
     }
 
+    private fun getRankWeight(rankRaw: String): Int {
+        val normalized = rankRaw.trim()
+            .replace("\s+".toRegex(), "")
+            .replace("١", "1")
+            .replace("٢", "2")
+            .replace("أول", "1")
+            .replace("اول", "1")
+            .replace("ثاني", "2")
+            .replace("ثان", "2")
+
+        return when (normalized) {
+            "لواء" -> 1
+            "عميد" -> 2
+            "عقيد" -> 3
+            "مقدم" -> 4
+            "رائد" -> 5
+            "نقيب" -> 6
+            "ملازم1" -> 7
+            "ملازم2" -> 8
+            "ملازم" -> 9
+            "مساعد1" -> 10
+            "مساعد2" -> 11
+            "مساعد" -> 12
+            "رقيب1" -> 13
+            "رقيب2" -> 14
+            "رقيب" -> 15
+            "عريف" -> 16
+            "جندي" -> 17
+            else -> 999
+        }
+    }
+
     private fun applyFilterAndSort() {
         var list = if (isGlobalSearchMode) {
             dbHelper.searchGlobal(etSearchQuery.text.toString().trim())
@@ -376,19 +417,22 @@ class MainActivity : AppCompatActivity() {
         if (filterText.isNotEmpty()) {
             list = list.filter { r ->
                 val targetVal = when (colIdx) {
-                    0 -> r.col1; 1 -> r.col2; 2 -> r.col3; 3 -> r.col4
-                    4 -> r.col5; 5 -> r.col6; 6 -> r.col7; 7 -> r.col8; else -> r.col9
+                    0 -> r.col1
+                    1 -> r.col2
+                    2 -> r.col3
+                    3 -> r.col4
+                    4 -> r.col5
+                    5 -> r.col6
+                    else -> r.col4
                 }
                 targetVal.contains(filterText, ignoreCase = true)
             }
         }
 
-        val isOfficersOrSoldiers = (currentSheet == "الضباط" || currentSheet == "الأفراد")
         list = when (spinnerSortOrder.selectedItemPosition) {
-            1 -> list.sortedBy { it.col4 }
-            2 -> list.sortedByDescending { it.col4 }
-            3 -> list.sortedBy { if (isOfficersOrSoldiers) it.col2 else it.col3 }
-            4 -> list.sortedBy { if (isOfficersOrSoldiers) it.col3 else it.col2 }
+            1 -> list.sortedWith(compareBy({ it.col2.toLongOrNull() ?: Long.MAX_VALUE }, { it.col2 }))
+            2 -> list.sortedWith(compareBy({ getRankWeight(it.col3) }, { it.col2.toLongOrNull() ?: Long.MAX_VALUE }))
+            3 -> list.sortedBy { it.col4 }
             else -> list.sortedBy { it.col1.toIntOrNull() ?: 0 }
         }
 
@@ -421,13 +465,9 @@ class MainActivity : AppCompatActivity() {
         listBox1.adapter = RecordAdapter(displayedRecords)
     }
 
-    private fun getMilitaryIdIndex(): Int {
-        return if (currentSheet == "الضباط" || currentSheet == "الأفراد") 2 else 1
-    }
-
     private fun handleAddRecord() {
-        val milIdx = getMilitaryIdIndex()
-        val milId = inputBoxes[milIdx].text.toString().trim()
+        val milId = inputBoxes[1].text.toString().trim()
+        val rank = inputBoxes[2].text.toString().trim()
         val name = inputBoxes[3].text.toString().trim()
 
         if (milId.isEmpty() || name.isEmpty()) {
@@ -442,8 +482,8 @@ class MainActivity : AppCompatActivity() {
         val record = ForceRecord(
             sheetName = currentSheet,
             col1 = inputBoxes[0].text.toString().trim(),
-            col2 = inputBoxes[1].text.toString().trim(),
-            col3 = inputBoxes[2].text.toString().trim(),
+            col2 = milId,
+            col3 = rank,
             col4 = name,
             col5 = inputBoxes[4].text.toString().trim(),
             col6 = inputBoxes[5].text.toString().trim(),
@@ -465,8 +505,8 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "اختر سجلاً من الجدول أولاً للتعديل", Toast.LENGTH_SHORT).show()
             return
         }
-        val milIdx = if (current.sheetName == "الضباط" || current.sheetName == "الأفراد") 2 else 1
-        val milId = inputBoxes[milIdx].text.toString().trim()
+        val milId = inputBoxes[1].text.toString().trim()
+        val rank = inputBoxes[2].text.toString().trim()
         val name = inputBoxes[3].text.toString().trim()
         if (milId.isEmpty() || name.isEmpty()) {
             Toast.makeText(this, "الرقم العسكري والاسم الكامل حقول إلزامية", Toast.LENGTH_SHORT).show()
@@ -478,8 +518,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         val updated = current.copy(
-            col2 = inputBoxes[1].text.toString().trim(),
-            col3 = inputBoxes[2].text.toString().trim(),
+            col2 = milId,
+            col3 = rank,
             col4 = name,
             col5 = inputBoxes[4].text.toString().trim(),
             col6 = inputBoxes[5].text.toString().trim(),
