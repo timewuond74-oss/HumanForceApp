@@ -6,11 +6,11 @@ import org.json.JSONObject
 data class ForceRecord(
     val id: Long = 0,
     val sheetName: String,
-    val col1: String, // م
-    val col2: String, // الرقم العسكري
-    val col3: String, // الرتبة
-    val col4: String, // الاسم الكامل
-    val col5: String, // الوحدة (أو حسب الكشف)
+    val col1: String, // م (المسلسل)
+    val col2: String,
+    val col3: String,
+    val col4: String,
+    val col5: String,
     val col6: String,
     val col7: String,
     val col8: String,
@@ -61,14 +61,15 @@ data class ForceRecord(
 object SheetConfig {
     private const val PREFS_NAME = "SheetHeadersPrefs"
 
+    // حذف جميع عناوين التطبيق التسعة الافتراضية والإبقاء على عمود المسلسل "م" فقط كأساس
     val defaultSheets = linkedMapOf(
-        "الضباط" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة", "الوظيفة", "مكان وتاريخ الميلاد", "رقم البطاقة الذكية", "ملاحظات"),
-        "الأفراد" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة", "الوظيفة", "مكان وتاريخ الميلاد", "رقم البطاقة الذكية", "ملاحظات"),
-        "الجرحى" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "تاريخ الإصابة", "مكان الإصابة", "نوع الإصابة", "نسبة العجز", "ملاحظات"),
-        "الشهداء" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "تاريخ الاستشهاد", "مكان الاستشهاد", "سبب الاستشهاد", "اسم المستفيد", "ملاحظات"),
-        "المرضى" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "نوع المرض", "المستشفى", "تاريخ الدخول", "مدة الإجازة", "ملاحظات"),
-        "المتوفون" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "تاريخ الوفاة", "سبب الوفاة", "مكان الوفاة", "اسم الوكيل", "ملاحظات"),
-        "الحالات" to listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "نوع الحالة", "تاريخ الحالة", "الإجراء المتخذ", "الجهة المختصة", "ملاحظات")
+        "الضباط" to listOf("م"),
+        "الأفراد" to listOf("م"),
+        "الجرحى" to listOf("م"),
+        "الشهداء" to listOf("م"),
+        "المرضى" to listOf("م"),
+        "المتوفون" to listOf("م"),
+        "الحالات" to listOf("م")
     )
 
     val sheets = linkedMapOf<String, List<String>>().apply {
@@ -90,21 +91,28 @@ object SheetConfig {
         }
     }
 
-    fun updateSheetHeaders(context: Context, sheetName: String, importedHeaders: List<String>) {
-        val base = defaultSheets[sheetName] ?: listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة")
-        val targetSize = maxOf(importedHeaders.size, 4)
-        val normalized = (0 until targetSize).map { idx ->
-            val candidate = importedHeaders.getOrNull(idx)?.trim().orEmpty()
-            when {
-                candidate.isNotEmpty() -> candidate
-                idx < base.size -> base[idx]
-                else -> "عمود إضافي ${idx + 1}"
+    // اعتماد عناوين الجدول المستورد بالكامل دون دمجها مع أي عناوين سابقة، مع ضمان وجود عمود المسلسل "م" في البداية
+    fun updateSheetHeaders(context: Context, sheetName: String, importedHeaders: List<String>, startsWithSerial: Boolean) {
+        val cleaned = importedHeaders.map { it.trim() }
+        val finalHeaders = mutableListOf<String>()
+
+        if (startsWithSerial) {
+            finalHeaders.add(cleaned.firstOrNull()?.takeIf { it.isNotEmpty() } ?: "م")
+            for (i in 1 until cleaned.size) {
+                finalHeaders.add(cleaned[i].ifEmpty { "عمود ${i + 1}" })
+            }
+        } else {
+            // إذا كان ملف الإكسل لا يبدأ بعمود مسلسل، نضيف "م" تلقائياً في البداية ثم نضع عناوين الإكسل كما هي
+            finalHeaders.add("م")
+            for (i in cleaned.indices) {
+                finalHeaders.add(cleaned[i].ifEmpty { "عمود ${i + 2}" })
             }
         }
-        sheets[sheetName] = normalized
+
+        sheets[sheetName] = finalHeaders
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(sheetName, normalized.joinToString("	"))
+            .putString(sheetName, finalHeaders.joinToString("	"))
             .apply()
     }
 
@@ -117,7 +125,7 @@ object SheetConfig {
     }
 
     fun resetSheetHeaders(context: Context, sheetName: String) {
-        val base = defaultSheets[sheetName] ?: return
+        val base = defaultSheets[sheetName] ?: listOf("م")
         sheets[sheetName] = base
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()

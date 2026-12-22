@@ -286,13 +286,17 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         }
     }
 
-    // اكتشاف صف العناوين بدقة سواء كان في الصف الأول أو بعد صف عنوان رئيسي مدمج في Excel
+    private fun isSerialHeader(text: String): Boolean {
+        val t = text.trim().lowercase()
+        return t == "م" || t == "م." || t == "ت" || t == "id" || t == "no" || t == "no." || t == "#" || t == "الرقم المتسلسل" || t == "مسلسل"
+    }
+
     private fun findHeaderRowIndex(rows: List<List<String>>): Int {
-        val maxCheck = minOf(rows.size, 5)
+        val maxCheck = minOf(rows.size, 6)
         for (i in 0 until maxCheck) {
             val row = rows[i]
             val nonEmpty = row.filter { it.isNotBlank() }
-            if (nonEmpty.size < 2) continue // تخطي صف العنوان المدمج (خلية واحدة فقط)
+            if (nonEmpty.size < 2) continue // تجاهل صف العنوان الرئيسي المدمج
 
             val joined = nonEmpty.joinToString(" ")
             val hasKeyword = joined.contains("الرقم") ||
@@ -303,13 +307,12 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 joined.contains("رتبة") ||
                 joined.contains("الوحدة") ||
                 joined.contains("وحدة") ||
-                nonEmpty.first().trim() == "م" ||
-                nonEmpty.first().trim().equals("id", ignoreCase = true) ||
-                nonEmpty.first().trim().equals("no", ignoreCase = true)
+                joined.contains("الوظيفة") ||
+                joined.contains("ملاحظات") ||
+                isSerialHeader(nonEmpty.first())
 
             if (hasKeyword) return i
         }
-        // إذا كان الصف الأول يحتوي على عدة خلايا نصية (ليست أرقاماً) فاعتبره صف العناوين
         if (rows.isNotEmpty()) {
             val r0 = rows[0]
             if (r0.count { it.isNotBlank() } >= 2 && r0.getOrElse(1) { "" }.trim().toLongOrNull() == null) {
@@ -327,17 +330,22 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         val headerRowIdx = findHeaderRowIndex(rows)
         val hasHeader = headerRowIdx >= 0
 
+        val startsWithSerial = if (hasHeader) {
+            isSerialHeader(rows[headerRowIdx].firstOrNull() ?: "")
+        } else {
+            val firstDataRow = rows.firstOrNull { it.any { c -> c.isNotBlank() } } ?: emptyList()
+            val c0 = firstDataRow.getOrElse(0) { "" }.trim()
+            c0.toIntOrNull() != null && c0.length <= 4
+        }
+
         if (hasHeader) {
             val headerRow = rows[headerRowIdx]
-            // تقليم الأعمدة الفارغة في نهاية صف العناوين
             val lastNonEmpty = headerRow.indexOfLast { it.isNotBlank() }
             val cleanHeaders = if (lastNonEmpty >= 0) headerRow.subList(0, lastNonEmpty + 1) else headerRow
-            SheetConfig.updateSheetHeaders(appContext, sheetName, cleanHeaders)
+            SheetConfig.updateSheetHeaders(appContext, sheetName, cleanHeaders, startsWithSerial)
         } else {
-            val maxCols = rows.maxOfOrNull { r -> r.indexOfLast { it.isNotBlank() } + 1 } ?: 9
-            if (maxCols > (SheetConfig.sheets[sheetName]?.size ?: 9)) {
-                SheetConfig.updateSheetHeaders(appContext, sheetName, List(maxCols) { "" })
-            }
+            val maxCols = rows.maxOfOrNull { r -> r.indexOfLast { it.isNotBlank() } + 1 } ?: 1
+            SheetConfig.updateSheetHeaders(appContext, sheetName, List(maxCols) { "" }, startsWithSerial)
         }
 
         val startDataIdx = if (hasHeader) headerRowIdx + 1 else 0
@@ -349,28 +357,45 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 db.delete(TABLE_RECORDS, "$COL_SHEET = ?", arrayOf(sheetName))
             }
 
-            for (index in startDataIdx until rows.size) {
-                val row = rows[index]
-                if (row.size < 2) {
-                    skipped++
-                    continue
+            // تجهيز قائمة الأرقام العسكرية الموجودة مسبقاً في الذاكرة لتسريع الاستيراد الكبير دون بطء أو تجميد
+            val existingIds = HashSet<String>()
+            if (!replaceExisting) {
+                val c = db.rawQuery("SELECT $COL_2 FROM $TABLE_RECORDS WHERE $COL_SHEET = ?", arrayOf(sheetName))
+                while (c.moveToNext()) {
+                    val v = c.getString(0)?.trim()
+                    if (!v.isNullOrEmpty()) existingIds.add(v)
                 }
-                val milId = row.getOrElse(1) { "" }.trim()
-                val rank = row.getOrElse(2) { "" }.trim()
-                val name = row.getOrElse(3) { "" }.trim()
+                c.close()
+            }
 
-                if (milId.isEmpty() && name.isEmpty()) {
+            for (index in startDataIdx until rows.size) {
+                val rawRow = rows[index]
+                if (rawRow.all { it.isBlank() }) continue
+
+                // توحيد الصف ليبدأ دائماً بالمسلسل في الفهرس 0
+                val normalizedRow = if (startsWithSerial) {
+                    rawRow
+                } else {
+                    listOf("0") + rawRow
+                }
+
+                val col2Val = normalizedRow.getOrElse(1) { "" }.trim()
+                val col4Val = normalizedRow.getOrElse(3) { "" }.trim()
+
+                if (normalizedRow.drop(1).all { it.isBlank() }) {
                     skipped++
                     continue
                 }
-                if (!replaceExisting && milId.isNotEmpty() && isMilitaryIdExists(sheetName, milId)) {
+
+                if (!replaceExisting && col2Val.isNotEmpty() && existingIds.contains(col2Val)) {
                     skipped++
                     continue
                 }
+                if (col2Val.isNotEmpty()) existingIds.add(col2Val)
 
                 val extraMap = mutableMapOf<Int, String>()
-                for (colIdx in 9 until row.size) {
-                    extraMap[colIdx] = row[colIdx].trim()
+                for (colIdx in 9 until normalizedRow.size) {
+                    extraMap[colIdx] = normalizedRow[colIdx].trim()
                 }
                 val extraJson = if (extraMap.isEmpty()) "" else {
                     JSONObject().apply {
@@ -381,14 +406,14 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 val values = ContentValues().apply {
                     put(COL_SHEET, sheetName)
                     put(COL_1, "0")
-                    put(COL_2, milId)
-                    put(COL_3, rank)
-                    put(COL_4, name)
-                    put(COL_5, row.getOrElse(4) { "" }.trim())
-                    put(COL_6, row.getOrElse(5) { "" }.trim())
-                    put(COL_7, row.getOrElse(6) { "" }.trim())
-                    put(COL_8, row.getOrElse(7) { "" }.trim())
-                    put(COL_9, row.getOrElse(8) { "" }.trim())
+                    put(COL_2, col2Val)
+                    put(COL_3, normalizedRow.getOrElse(2) { "" }.trim())
+                    put(COL_4, col4Val)
+                    put(COL_5, normalizedRow.getOrElse(4) { "" }.trim())
+                    put(COL_6, normalizedRow.getOrElse(5) { "" }.trim())
+                    put(COL_7, normalizedRow.getOrElse(6) { "" }.trim())
+                    put(COL_8, normalizedRow.getOrElse(7) { "" }.trim())
+                    put(COL_9, normalizedRow.getOrElse(8) { "" }.trim())
                     put(COL_EXTRA, extraJson)
                 }
                 db.insert(TABLE_RECORDS, null, values)

@@ -2,6 +2,7 @@ package com.humanforce.app
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -31,6 +32,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
@@ -75,6 +77,8 @@ class MainActivity : AppCompatActivity() {
     private var importReplaceExisting: Boolean = false
     private var pendingExportAction: (() -> Unit)? = null
 
+    private val backgroundExecutor = Executors.newSingleThreadExecutor()
+
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -97,25 +101,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            try {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val (added, skipped) = if (importModeIsExcel) {
-                        val rows = FileExportManager.parseExcelXlsx(input)
-                        dbHelper.importRows(currentSheet, rows, importReplaceExisting)
-                    } else {
-                        dbHelper.importSheetFromCsv(currentSheet, input, importReplaceExisting)
-                    }
-                    FileExportManager.performAutoBackup(this, dbHelper)
-                    updateLabelsForSheet(currentSheet)
-                    updateFilterSpinnerOptions(currentSheet)
-                    clearInputs()
-                    loadSheetRecords()
-                    val modeText = if (importReplaceExisting) "استبدال" else "استيراد"
-                    Toast.makeText(this, "تم $modeText $added سجل وتحديث العناوين بنجاح (تجاهل $skipped)", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(this, "خطأ أثناء الاستيراد: ${e.message}", Toast.LENGTH_LONG).show()
-            }
+            handleImportInBackground(uri)
         }
     }
 
@@ -134,17 +120,65 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        FileExportManager.performAutoBackup(this, dbHelper)
-    }
-
-    override fun onStop() {
-        super.onStop()
-        FileExportManager.performAutoBackup(this, dbHelper)
+        backgroundExecutor.execute {
+            FileExportManager.performAutoBackup(this, dbHelper)
+        }
     }
 
     override fun onDestroy() {
-        FileExportManager.performAutoBackup(this, dbHelper)
+        backgroundExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun handleImportInBackground(uri: Uri) {
+        val progressDialog = ProgressDialog(this).apply {
+            setTitle("جاري استيراد البيانات")
+            setMessage("يرجى الانتظار، تتم معالجة الملف وتحديث الجدول...")
+            setCancelable(false)
+            show()
+        }
+
+        val targetSheet = currentSheet
+        val isExcel = importModeIsExcel
+        val replace = importReplaceExisting
+
+        backgroundExecutor.execute {
+            try {
+                var resultPair = Pair(0, 0)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    resultPair = if (isExcel) {
+                        val rows = FileExportManager.parseExcelXlsx(input)
+                        dbHelper.importRows(targetSheet, rows, replace)
+                    } else {
+                        dbHelper.importSheetFromCsv(targetSheet, input, replace)
+                    }
+                }
+                FileExportManager.performAutoBackup(this, dbHelper)
+
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        progressDialog.dismiss()
+                        updateLabelsForSheet(targetSheet)
+                        updateFilterSpinnerOptions(targetSheet)
+                        clearInputs()
+                        loadSheetRecords()
+                        val modeText = if (replace) "استبدال" else "استيراد"
+                        Toast.makeText(
+                            this,
+                            "تم $modeText ${resultPair.first} سجل واعتماد عناوين الجدول بنجاح (تجاهل ${resultPair.second})",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        progressDialog.dismiss()
+                        Toast.makeText(this, "خطأ أثناء الاستيراد: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 
     private fun requestFullStorageAccessIfNeeded() {
@@ -218,9 +252,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateFilterSpinnerOptions(sheetName: String) {
-        val headers = SheetConfig.sheets[sheetName] ?: listOf(
-            "م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة"
-        )
+        val headers = SheetConfig.sheets[sheetName] ?: listOf("م")
         val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
         filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
         spinnerFilterCol.adapter = filterAdapter
@@ -235,9 +267,9 @@ class MainActivity : AppCompatActivity() {
 
         val sortOptions = listOf(
             "الترتيب الافتراضي",
-            "حسب الرقم العسكري",
-            "حسب الرتبة",
-            "حسب الاسم الكامل"
+            "حسب العمود الثاني (الرقم)",
+            "حسب العمود الثالث (الرتبة)",
+            "حسب العمود الرابع (الاسم)"
         )
         val sortAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, sortOptions)
         sortAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
@@ -278,13 +310,13 @@ class MainActivity : AppCompatActivity() {
 
         btnResetFilter.setOnLongClickListener {
             AlertDialog.Builder(this)
-                .setTitle("استعادة العناوين الافتراضية")
-                .setMessage("هل تريد استعادة عناوين الأعمدة الافتراضية لكشف [$currentSheet]؟")
-                .setPositiveButton("نعم، استعادة") { _, _ ->
+                .setTitle("تصفير عناوين الأعمدة")
+                .setMessage("هل تريد حذف العناوين المستوردة لكشف [$currentSheet] والإبقاء على عمود المسلسل فقط؟")
+                .setPositiveButton("نعم، تصفير") { _, _ ->
                     SheetConfig.resetSheetHeaders(this, currentSheet)
                     updateLabelsForSheet(currentSheet)
                     updateFilterSpinnerOptions(currentSheet)
-                    Toast.makeText(this, "تمت استعادة العناوين الافتراضية بنجاح", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "تم تصفير عناوين الأعمدة بنجاح", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("إلغاء", null)
                 .show()
@@ -368,7 +400,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateLabelsForSheet(sheetName: String) {
-        val headers = SheetConfig.sheets[sheetName] ?: emptyList()
+        val headers = SheetConfig.sheets[sheetName] ?: listOf("م")
 
         while (labelBoxes.size > 9) labelBoxes.removeAt(labelBoxes.lastIndex)
         while (inputBoxes.size > 9) inputBoxes.removeAt(inputBoxes.lastIndex)
@@ -424,9 +456,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         tvHeaderCol1.text = headers.getOrElse(0) { "م" }
-        tvHeaderCol2.text = headers.getOrElse(1) { "الرقم العسكري" }
-        tvHeaderCol3.text = headers.getOrElse(2) { "الرتبة" }
-        tvHeaderCol4.text = headers.getOrElse(3) { "الاسم الكامل" }
+        tvHeaderCol2.text = headers.getOrElse(1) { "" }
+        tvHeaderCol3.text = headers.getOrElse(2) { "" }
+        tvHeaderCol4.text = headers.getOrElse(3) { "" }
     }
 
     private fun switchSheet(sheetName: String) {
@@ -570,21 +602,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleAddRecord() {
-        val milId = inputBoxes.getOrNull(1)?.text?.toString()?.trim() ?: ""
-        val name = inputBoxes.getOrNull(3)?.text?.toString()?.trim() ?: ""
-
-        if (milId.isEmpty() || name.isEmpty()) {
-            Toast.makeText(this, "يرجى إدخال الرقم العسكري والاسم الكامل على الأقل", Toast.LENGTH_SHORT).show()
+        val headers = SheetConfig.sheets[currentSheet] ?: listOf("م")
+        if (headers.size <= 1) {
+            Toast.makeText(this, "يرجى استيراد جدول Excel أو إضافة أعمدة أولاً", Toast.LENGTH_SHORT).show()
             return
         }
-        if (dbHelper.isMilitaryIdExists(currentSheet, milId)) {
-            Toast.makeText(this, "الرقم العسكري مسجل مسبقاً في هذا الكشف!", Toast.LENGTH_SHORT).show()
+
+        val hasAnyValue = (1 until inputBoxes.size).any { inputBoxes[it].text.toString().trim().isNotEmpty() }
+        if (!hasAnyValue) {
+            Toast.makeText(this, "يرجى إدخال بيانات السجل أولاً", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val col2Val = inputBoxes.getOrNull(1)?.text?.toString()?.trim() ?: ""
+        if (col2Val.isNotEmpty() && dbHelper.isMilitaryIdExists(currentSheet, col2Val)) {
+            Toast.makeText(this, "هذا الرقم مسجل مسبقاً في هذا الكشف!", Toast.LENGTH_SHORT).show()
             return
         }
 
         val record = buildRecordFromInputs()
         dbHelper.insertRecord(record)
-        FileExportManager.performAutoBackup(this, dbHelper)
+        backgroundExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
         clearInputs()
         loadSheetRecords()
         Toast.makeText(this, "تمت الإضافة بنجاح", Toast.LENGTH_SHORT).show()
@@ -596,20 +634,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "اختر سجلاً من الجدول أولاً للتعديل", Toast.LENGTH_SHORT).show()
             return
         }
-        val milId = inputBoxes.getOrNull(1)?.text?.toString()?.trim() ?: ""
-        val name = inputBoxes.getOrNull(3)?.text?.toString()?.trim() ?: ""
-        if (milId.isEmpty() || name.isEmpty()) {
-            Toast.makeText(this, "الرقم العسكري والاسم الكامل حقول إلزامية", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (dbHelper.isMilitaryIdExists(current.sheetName, milId, current.id)) {
-            Toast.makeText(this, "الرقم العسكري مستخدم لسجل آخر!", Toast.LENGTH_SHORT).show()
+        val col2Val = inputBoxes.getOrNull(1)?.text?.toString()?.trim() ?: ""
+        if (col2Val.isNotEmpty() && dbHelper.isMilitaryIdExists(current.sheetName, col2Val, current.id)) {
+            Toast.makeText(this, "هذا الرقم مستخدم لسجل آخر!", Toast.LENGTH_SHORT).show()
             return
         }
 
         val updated = buildRecordFromInputs(existingId = current.id, sheet = current.sheetName)
         dbHelper.updateRecord(updated)
-        FileExportManager.performAutoBackup(this, dbHelper)
+        backgroundExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
         clearInputs()
         loadSheetRecords()
         Toast.makeText(this, "تم التعديل بنجاح", Toast.LENGTH_SHORT).show()
@@ -621,12 +654,13 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "اختر سجلاً من الجدول أولاً للحذف", Toast.LENGTH_SHORT).show()
             return
         }
+        val displayLabel = current.col4.ifEmpty { current.col2.ifEmpty { current.col1 } }
         AlertDialog.Builder(this)
             .setTitle("تأكيد الحذف")
-            .setMessage("هل أنت متأكد من حذف بيانات (${current.col4})؟")
+            .setMessage("هل أنت متأكد من حذف بيانات ($displayLabel)؟")
             .setPositiveButton("نعم، احذف") { _, _ ->
                 dbHelper.deleteRecord(current.id, current.sheetName)
-                FileExportManager.performAutoBackup(this, dbHelper)
+                backgroundExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
                 clearInputs()
                 loadSheetRecords()
                 Toast.makeText(this, "تم الحذف", Toast.LENGTH_SHORT).show()
@@ -641,7 +675,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dpToPx(20), dpToPx(12), dpToPx(20), dpToPx(4))
         }
         val inputTitle = EditText(this).apply {
-            hint = "اكتب عنوان الجدول هنا (مثال: كشف القوى البشرية لشهر...)"
+            hint = "اكتب عنوان الجدول هنا..."
             gravity = Gravity.CENTER
             textSize = 15f
         }
@@ -704,8 +738,7 @@ class MainActivity : AppCompatActivity() {
             "استيراد من ملف CSV (.csv)",
             "تحديد أعمدة وحذف الباقي",
             "مسح محتوى عمود وتغيير عنوانه",
-            "حذف جدول الكشف الحالي بالكامل",
-            "استعادة العناوين الافتراضية للكشف"
+            "حذف جدول الكشف الحالي بالكامل"
         )
         AlertDialog.Builder(this)
             .setTitle("إدارة الجدول والأعمدة [$currentSheet]")
@@ -729,12 +762,6 @@ class MainActivity : AppCompatActivity() {
                     3 -> showSelectColumnsToKeepDialog()
                     4 -> showResetAndRenameColumnDialog()
                     5 -> confirmClearEntireSheet()
-                    6 -> {
-                        SheetConfig.resetSheetHeaders(this, currentSheet)
-                        updateLabelsForSheet(currentSheet)
-                        updateFilterSpinnerOptions(currentSheet)
-                        Toast.makeText(this, "تمت استعادة العناوين الافتراضية بنجاح", Toast.LENGTH_SHORT).show()
-                    }
                 }
             }
             .show()
@@ -742,8 +769,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSelectColumnsToKeepDialog() {
         val headers = SheetConfig.sheets[currentSheet] ?: return
-        if (headers.size <= 4) {
-            Toast.makeText(this, "الجدول يحتوي على الأعمدة الأساسية الأربعة فقط", Toast.LENGTH_SHORT).show()
+        if (headers.size <= 2) {
+            Toast.makeText(this, "لا توجد أعمدة إضافية كافية للتصفية", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -753,16 +780,20 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("حدد الأعمدة للإبقاء عليها (سيُحذف غير المحدد)")
             .setMultiChoiceItems(headerArray, checkedItems) { dialog, which, isChecked ->
-                if (which < 4 && !isChecked) {
-                    checkedItems[which] = true
-                    (dialog as AlertDialog).listView.setItemChecked(which, true)
-                    Toast.makeText(this, "لا يمكن حذف الأعمدة الأساسية الأربعة", Toast.LENGTH_SHORT).show()
+                if (which == 0 && !isChecked) {
+                    checkedItems[0] = true
+                    (dialog as AlertDialog).listView.setItemChecked(0, true)
+                    Toast.makeText(this, "لا يمكن حذف عمود المسلسل (م)", Toast.LENGTH_SHORT).show()
                 } else {
                     checkedItems[which] = isChecked
                 }
             }
             .setPositiveButton("تطبيق وحذف الباقي") { _, _ ->
                 val keptIndices = headers.indices.filter { checkedItems[it] }
+                if (keptIndices.size <= 1) {
+                    Toast.makeText(this, "يجب الإبقاء على عمود بيانات واحد على الأقل", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 val newHeaders = keptIndices.map { headers[it] }
                 dbHelper.keepOnlySelectedColumns(currentSheet, keptIndices)
                 SheetConfig.saveCustomHeaders(this, currentSheet, newHeaders)
@@ -779,6 +810,10 @@ class MainActivity : AppCompatActivity() {
     private fun showResetAndRenameColumnDialog() {
         val headers = SheetConfig.sheets[currentSheet] ?: return
         val editableIndices = headers.indices.filter { it >= 1 }
+        if (editableIndices.isEmpty()) {
+            Toast.makeText(this, "لا توجد أعمدة قابلة للتعديل حالياً", Toast.LENGTH_SHORT).show()
+            return
+        }
         val editableNames = editableIndices.map { "${it + 1} - ${headers[it]}" }.toTypedArray()
 
         AlertDialog.Builder(this)
@@ -825,13 +860,16 @@ class MainActivity : AppCompatActivity() {
     private fun confirmClearEntireSheet() {
         AlertDialog.Builder(this)
             .setTitle("حذف بيانات الجدول بالكامل")
-            .setMessage("هل أنت متأكد من حذف جميع السجلات في كشف [$currentSheet]؟ لا يمكن التراجع عن هذا الإجراء.")
+            .setMessage("هل أنت متأكد من حذف جميع السجلات وعناوين الأعمدة المستوردة في كشف [$currentSheet]؟")
             .setPositiveButton("نعم، احذف الجدول") { _, _ ->
                 dbHelper.clearSheetRecords(currentSheet)
-                FileExportManager.performAutoBackup(this, dbHelper)
+                SheetConfig.resetSheetHeaders(this, currentSheet)
+                updateLabelsForSheet(currentSheet)
+                updateFilterSpinnerOptions(currentSheet)
+                backgroundExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
                 clearInputs()
                 loadSheetRecords()
-                Toast.makeText(this, "تم حذف جميع بيانات كشف [$currentSheet]", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تم حذف جدول [$currentSheet] بالكامل", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إلغاء", null)
             .show()
