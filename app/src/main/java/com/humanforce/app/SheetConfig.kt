@@ -1,6 +1,7 @@
 package com.humanforce.app
 
 import android.content.Context
+import org.json.JSONObject
 
 data class ForceRecord(
     val id: Long = 0,
@@ -9,12 +10,53 @@ data class ForceRecord(
     val col2: String, // الرقم العسكري
     val col3: String, // الرتبة
     val col4: String, // الاسم الكامل
-    val col5: String,
+    val col5: String, // الوحدة (أو حسب الكشف)
     val col6: String,
     val col7: String,
     val col8: String,
-    val col9: String
-)
+    val col9: String,
+    val extraCols: Map<Int, String> = emptyMap()
+) {
+    fun getColumnValue(index: Int): String {
+        return when (index) {
+            0 -> col1
+            1 -> col2
+            2 -> col3
+            3 -> col4
+            4 -> col5
+            5 -> col6
+            6 -> col7
+            7 -> col8
+            8 -> col9
+            else -> extraCols[index] ?: ""
+        }
+    }
+
+    fun extraColsToJson(): String {
+        if (extraCols.isEmpty()) return ""
+        val json = JSONObject()
+        extraCols.forEach { (k, v) -> json.put(k.toString(), v) }
+        return json.toString()
+    }
+
+    companion object {
+        fun parseExtraCols(jsonStr: String?): Map<Int, String> {
+            if (jsonStr.isNullOrBlank()) return emptyMap()
+            return try {
+                val json = JSONObject(jsonStr)
+                val map = mutableMapOf<Int, String>()
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    key.toIntOrNull()?.let { idx -> map[idx] = json.optString(key, "") }
+                }
+                map
+            } catch (e: Exception) {
+                emptyMap()
+            }
+        }
+    }
+}
 
 object SheetConfig {
     private const val PREFS_NAME = "SheetHeadersPrefs"
@@ -40,8 +82,8 @@ object SheetConfig {
         for (sheetName in defaultSheets.keys) {
             val saved = prefs.getString(sheetName, null)
             if (!saved.isNullOrBlank()) {
-                val parsed = saved.split("\t")
-                if (parsed.size == 9) {
+                val parsed = saved.split("	")
+                if (parsed.isNotEmpty()) {
                     sheets[sheetName] = parsed
                 }
             }
@@ -49,15 +91,28 @@ object SheetConfig {
     }
 
     fun updateSheetHeaders(context: Context, sheetName: String, importedHeaders: List<String>) {
-        val base = defaultSheets[sheetName] ?: List(9) { "حقل ${it + 1}" }
-        val normalized = (0 until 9).map { idx ->
+        val base = defaultSheets[sheetName] ?: listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل", "الوحدة")
+        val targetSize = maxOf(importedHeaders.size, 4)
+        val normalized = (0 until targetSize).map { idx ->
             val candidate = importedHeaders.getOrNull(idx)?.trim().orEmpty()
-            if (candidate.isNotEmpty()) candidate else base[idx]
+            when {
+                candidate.isNotEmpty() -> candidate
+                idx < base.size -> base[idx]
+                else -> "عمود إضافي ${idx + 1}"
+            }
         }
         sheets[sheetName] = normalized
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(sheetName, normalized.joinToString("\t"))
+            .putString(sheetName, normalized.joinToString("	"))
+            .apply()
+    }
+
+    fun saveCustomHeaders(context: Context, sheetName: String, newHeaders: List<String>) {
+        sheets[sheetName] = newHeaders
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(sheetName, newHeaders.joinToString("	"))
             .apply()
     }
 
