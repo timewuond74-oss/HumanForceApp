@@ -59,7 +59,7 @@
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:popupBackground="#BBE0FF"
+                        android:popupBackground="@drawable/bg_popup_sheets_rounded"
                         android:background="@android:color/transparent" />
                 </LinearLayout>
 
@@ -113,7 +113,7 @@
                     android:textColor="#FFFFFF" />
             </LinearLayout>
 
-            <!-- بطاقة التصفية والترتيب (#4682B4) بحواف مقوسة واضحة -->
+            <!-- بطاقة التصفية والترتيب (#4682B4) بحواف مقوسة احترافية -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -133,7 +133,7 @@
                             android:id="@+id/spinnerFilterCol"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:popupBackground="#C6DCEF"
+                            android:popupBackground="@drawable/bg_popup_sort_rounded"
                             android:background="@android:color/transparent" />
                     </LinearLayout>
 
@@ -146,7 +146,7 @@
                             android:id="@+id/spinnerSortOrder"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:popupBackground="#C6DCEF"
+                            android:popupBackground="@drawable/bg_popup_sort_rounded"
                             android:background="@android:color/transparent" />
                     </LinearLayout>
                 </LinearLayout>
@@ -223,14 +223,14 @@
 
             <TextView android:id="@+id/tvListStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="قائمة [الضباط] - العدد: (0)" android:textStyle="bold" android:textSize="16sp" android:textColor="#102A43" android:layout_marginBottom="6dp" />
 
-            <!-- جدول العرض بخط أكبر وبولد وحدود سوداء واضحة -->
+            <!-- جدول العرض: الرقم العسكري يتقدم على الرتبة -->
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_table_container">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:orientation="horizontal" android:background="@drawable/bg_table_header_blue" android:gravity="center_vertical">
                     <TextView android:id="@+id/tvHeaderCol1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.14" android:text="م" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                     <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
-                    <TextView android:id="@+id/tvHeaderCol2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.24" android:text="الرتبة" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
+                    <TextView android:id="@+id/tvHeaderCol2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.24" android:text="الرقم العسكري" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                     <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
-                    <TextView android:id="@+id/tvHeaderCol3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.20" android:text="الرقم العسكري" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
+                    <TextView android:id="@+id/tvHeaderCol3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.20" android:text="الرتبة" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                     <View android:layout_width="1dp" android:layout_height="match_parent" android:background="#000000" />
                     <TextView android:id="@+id/tvHeaderCol4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.42" android:text="الاسم الكامل" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="15sp" android:gravity="center" />
                 </LinearLayout>
