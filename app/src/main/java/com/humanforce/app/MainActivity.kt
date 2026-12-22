@@ -375,7 +375,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun getRankWeight(rankRaw: String): Int {
         val normalized = rankRaw.trim()
-            .replace("\s+".toRegex(), "")
+            .replace(" ", "")
             .replace("١", "1")
             .replace("٢", "2")
             .replace("أول", "1")
