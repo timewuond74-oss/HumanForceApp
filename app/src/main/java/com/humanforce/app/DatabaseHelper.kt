@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -14,7 +15,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
 
     companion object {
         private const val DATABASE_NAME = "HumanForce.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_RECORDS = "force_records"
         private const val COL_ID = "id"
         private const val COL_SHEET = "sheet_name"
@@ -27,6 +28,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         private const val COL_7 = "col7"
         private const val COL_8 = "col8"
         private const val COL_9 = "col9"
+        private const val COL_EXTRA = "extra_cols"
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -42,24 +44,24 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 $COL_6 TEXT DEFAULT '',
                 $COL_7 TEXT DEFAULT '',
                 $COL_8 TEXT DEFAULT '',
-                $COL_9 TEXT DEFAULT ''
+                $COL_9 TEXT DEFAULT '',
+                $COL_EXTRA TEXT DEFAULT ''
             )
         """.trimIndent()
         db.execSQL(createTable)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_RECORDS")
-        onCreate(db)
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $TABLE_RECORDS ADD COLUMN $COL_EXTRA TEXT DEFAULT ''")
+        }
     }
 
     fun getNextSerialNumber(sheetName: String): String {
         val db = readableDatabase
         val cursor = db.rawQuery("SELECT COUNT(*) FROM $TABLE_RECORDS WHERE $COL_SHEET = ?", arrayOf(sheetName))
         var count = 0
-        if (cursor.moveToFirst()) {
-            count = cursor.getInt(0)
-        }
+        if (cursor.moveToFirst()) count = cursor.getInt(0)
         cursor.close()
         return (count + 1).toString()
     }
@@ -95,6 +97,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 put(COL_7, record.col7)
                 put(COL_8, record.col8)
                 put(COL_9, record.col9)
+                put(COL_EXTRA, record.extraColsToJson())
             }
             newId = db.insert(TABLE_RECORDS, null, values)
             reorderSerialNumbersInternal(db, record.sheetName)
@@ -117,6 +120,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             put(COL_7, record.col7)
             put(COL_8, record.col8)
             put(COL_9, record.col9)
+            put(COL_EXTRA, record.extraColsToJson())
         }
         return db.update(TABLE_RECORDS, values, "$COL_ID = ?", arrayOf(record.id.toString()))
     }
@@ -133,6 +137,72 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             db.endTransaction()
         }
         return rowsDeleted
+    }
+
+    fun clearSheetRecords(sheetName: String) {
+        val db = writableDatabase
+        db.delete(TABLE_RECORDS, "$COL_SHEET = ?", arrayOf(sheetName))
+    }
+
+    fun keepOnlySelectedColumns(sheetName: String, keptIndices: List<Int>) {
+        val records = getRecordsBySheet(sheetName)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (r in records) {
+                val newVals = keptIndices.map { idx -> r.getColumnValue(idx) }
+                val extraMap = mutableMapOf<Int, String>()
+                for (i in 9 until newVals.size) {
+                    extraMap[i] = newVals[i]
+                }
+                val updated = ForceRecord(
+                    id = r.id,
+                    sheetName = sheetName,
+                    col1 = newVals.getOrElse(0) { "" },
+                    col2 = newVals.getOrElse(1) { "" },
+                    col3 = newVals.getOrElse(2) { "" },
+                    col4 = newVals.getOrElse(3) { "" },
+                    col5 = newVals.getOrElse(4) { "" },
+                    col6 = newVals.getOrElse(5) { "" },
+                    col7 = newVals.getOrElse(6) { "" },
+                    col8 = newVals.getOrElse(7) { "" },
+                    col9 = newVals.getOrElse(8) { "" },
+                    extraCols = extraMap
+                )
+                updateRecord(updated)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun clearColumnData(sheetName: String, colIndex: Int) {
+        val records = getRecordsBySheet(sheetName)
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (r in records) {
+                val extra = r.extraCols.toMutableMap()
+                if (colIndex >= 9) extra[colIndex] = ""
+                val updated = r.copy(
+                    col1 = if (colIndex == 0) "" else r.col1,
+                    col2 = if (colIndex == 1) "" else r.col2,
+                    col3 = if (colIndex == 2) "" else r.col3,
+                    col4 = if (colIndex == 3) "" else r.col4,
+                    col5 = if (colIndex == 4) "" else r.col5,
+                    col6 = if (colIndex == 5) "" else r.col6,
+                    col7 = if (colIndex == 6) "" else r.col7,
+                    col8 = if (colIndex == 7) "" else r.col8,
+                    col9 = if (colIndex == 8) "" else r.col9,
+                    extraCols = extra
+                )
+                updateRecord(updated)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun reorderSerialNumbersInternal(db: SQLiteDatabase, sheetName: String) {
@@ -160,9 +230,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             TABLE_RECORDS, null, "$COL_SHEET = ?", arrayOf(sheetName),
             null, null, "$COL_ID ASC"
         )
-        while (cursor.moveToNext()) {
-            list.add(cursorToRecord(cursor))
-        }
+        while (cursor.moveToNext()) list.add(cursorToRecord(cursor))
         cursor.close()
         return list
     }
@@ -171,12 +239,10 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         val list = mutableListOf<ForceRecord>()
         val db = readableDatabase
         val like = "%$query%"
-        val selection = "$COL_2 LIKE ? OR $COL_3 LIKE ? OR $COL_4 LIKE ? OR $COL_5 LIKE ? OR $COL_6 LIKE ? OR $COL_7 LIKE ? OR $COL_8 LIKE ? OR $COL_9 LIKE ?"
-        val args = Array(8) { like }
+        val selection = "$COL_2 LIKE ? OR $COL_3 LIKE ? OR $COL_4 LIKE ? OR $COL_5 LIKE ? OR $COL_6 LIKE ? OR $COL_7 LIKE ? OR $COL_8 LIKE ? OR $COL_9 LIKE ? OR $COL_EXTRA LIKE ?"
+        val args = Array(9) { like }
         val cursor = db.query(TABLE_RECORDS, null, selection, args, null, null, "$COL_SHEET ASC, $COL_ID ASC")
-        while (cursor.moveToNext()) {
-            list.add(cursorToRecord(cursor))
-        }
+        while (cursor.moveToNext()) list.add(cursorToRecord(cursor))
         cursor.close()
         return list
     }
@@ -185,9 +251,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         val list = mutableListOf<ForceRecord>()
         val db = readableDatabase
         val cursor = db.query(TABLE_RECORDS, null, null, null, null, null, "$COL_ID ASC")
-        while (cursor.moveToNext()) {
-            list.add(cursorToRecord(cursor))
-        }
+        while (cursor.moveToNext()) list.add(cursorToRecord(cursor))
         cursor.close()
         return list
     }
@@ -209,6 +273,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                     put(COL_7, r.col7)
                     put(COL_8, r.col8)
                     put(COL_9, r.col9)
+                    put(COL_EXTRA, r.extraColsToJson())
                 }
                 db.insert(TABLE_RECORDS, null, values)
             }
@@ -235,7 +300,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             c1.toLongOrNull() == null
     }
 
-    fun importRows(sheetName: String, rows: List<List<String>>): Pair<Int, Int> {
+    fun importRows(sheetName: String, rows: List<List<String>>, replaceExisting: Boolean = false): Pair<Int, Int> {
         var added = 0
         var skipped = 0
         if (rows.isEmpty()) return Pair(0, 0)
@@ -244,16 +309,23 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         val hasHeader = firstRow.size >= 2 && isHeaderRow(firstRow)
         if (hasHeader) {
             SheetConfig.updateSheetHeaders(appContext, sheetName, firstRow)
+        } else {
+            val maxCols = rows.maxOfOrNull { it.size } ?: 9
+            if (maxCols > (SheetConfig.sheets[sheetName]?.size ?: 9)) {
+                SheetConfig.updateSheetHeaders(appContext, sheetName, List(maxCols) { "" })
+            }
         }
 
         val db = writableDatabase
         db.beginTransaction()
         try {
+            if (replaceExisting) {
+                db.delete(TABLE_RECORDS, "$COL_SHEET = ?", arrayOf(sheetName))
+            }
+
             for ((index, row) in rows.withIndex()) {
-                if (index == 0 && hasHeader) {
-                    continue
-                }
-                if (row.size < 4) {
+                if (index == 0 && hasHeader) continue
+                if (row.size < 2) {
                     skipped++
                     continue
                 }
@@ -261,9 +333,23 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 val rank = row.getOrElse(2) { "" }.trim()
                 val name = row.getOrElse(3) { "" }.trim()
 
-                if (milId.isEmpty() || name.isEmpty() || isMilitaryIdExists(sheetName, milId)) {
+                if (milId.isEmpty() && name.isEmpty()) {
                     skipped++
                     continue
+                }
+                if (!replaceExisting && milId.isNotEmpty() && isMilitaryIdExists(sheetName, milId)) {
+                    skipped++
+                    continue
+                }
+
+                val extraMap = mutableMapOf<Int, String>()
+                for (colIdx in 9 until row.size) {
+                    extraMap[colIdx] = row[colIdx].trim()
+                }
+                val extraJson = if (extraMap.isEmpty()) "" else {
+                    JSONObject().apply {
+                        extraMap.forEach { (k, v) -> put(k.toString(), v) }
+                    }.toString()
                 }
 
                 val values = ContentValues().apply {
@@ -277,6 +363,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                     put(COL_7, row.getOrElse(6) { "" }.trim())
                     put(COL_8, row.getOrElse(7) { "" }.trim())
                     put(COL_9, row.getOrElse(8) { "" }.trim())
+                    put(COL_EXTRA, extraJson)
                 }
                 db.insert(TABLE_RECORDS, null, values)
                 added++
@@ -289,7 +376,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         return Pair(added, skipped)
     }
 
-    fun importSheetFromCsv(sheetName: String, inputStream: InputStream): Pair<Int, Int> {
+    fun importSheetFromCsv(sheetName: String, inputStream: InputStream, replaceExisting: Boolean = false): Pair<Int, Int> {
         val rows = mutableListOf<List<String>>()
         BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8)).use { reader ->
             var line: String?
@@ -298,16 +385,18 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 var clean = line!!.trim()
                 if (clean.isEmpty()) continue
                 if (first) {
-                    clean = clean.removePrefix("\uFEFF")
+                    clean = clean.removePrefix("﻿")
                     first = false
                 }
                 rows.add(parseCsvLine(clean))
             }
         }
-        return importRows(sheetName, rows)
+        return importRows(sheetName, rows, replaceExisting)
     }
 
     private fun cursorToRecord(cursor: Cursor): ForceRecord {
+        val extraIdx = cursor.getColumnIndex(COL_EXTRA)
+        val extraStr = if (extraIdx >= 0) cursor.getString(extraIdx) else ""
         return ForceRecord(
             id = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID)),
             sheetName = cursor.getString(cursor.getColumnIndexOrThrow(COL_SHEET)),
@@ -319,7 +408,8 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             col6 = cursor.getString(cursor.getColumnIndexOrThrow(COL_6)) ?: "",
             col7 = cursor.getString(cursor.getColumnIndexOrThrow(COL_7)) ?: "",
             col8 = cursor.getString(cursor.getColumnIndexOrThrow(COL_8)) ?: "",
-            col9 = cursor.getString(cursor.getColumnIndexOrThrow(COL_9)) ?: ""
+            col9 = cursor.getString(cursor.getColumnIndexOrThrow(COL_9)) ?: "",
+            extraCols = ForceRecord.parseExtraCols(extraStr)
         )
     }
 
