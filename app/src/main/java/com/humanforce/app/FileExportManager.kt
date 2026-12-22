@@ -599,23 +599,24 @@ object FileExportManager {
 
             zos.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
             val writer = zos.bufferedWriter(StandardCharsets.UTF_8)
-            writer.write("""<?xml version="1.0" encoding="UTF-8"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>
-  <cols>""")
+            writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+            writer.write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n")
+            writer.write("  <sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews>\n")
+            writer.write("  <cols>")
 
             for (c in 0 until colCount) {
                 val colNum = c + 1
-                writer.write("""<col min="$colNum" max="$colNum" width="${colWidths[c]}" customWidth="1"/>""")
+                val widthVal = colWidths[c]
+                writer.write("<col min=\"$colNum\" max=\"$colNum\" width=\"$widthVal\" customWidth=\"1\"/>")
             }
-            writer.write("""</cols><sheetData>""")
+            writer.write("</cols><sheetData>")
 
             // الصف 1: العنوان الرئيسي المخصص
-            writer.write("<row r="1" ht="34" customHeight="1">")
+            writer.write("<row r=\"1\" ht=\"34\" customHeight=\"1\">")
             for (cIdx in 0 until colCount) {
                 val colLetter = indexToColLetters(cIdx)
                 val text = if (cIdx == 0) escapeXml(customTitle) else ""
-                writer.write("<c r="${colLetter}1" s="3" t="inlineStr"><is><t>$text</t></is></c>")
+                writer.write("<c r=\"${colLetter}1\" s=\"3\" t=\"inlineStr\"><is><t>$text</t></is></c>")
             }
             writer.write("</row>")
 
@@ -624,16 +625,17 @@ object FileExportManager {
                 val rNum = rIdx + 2
                 val styleIdx = if (rIdx == 0) 1 else 2
                 val rowHt = if (rIdx == 0) "28" else "22"
-                writer.write("<row r="$rNum" ht="$rowHt" customHeight="1">")
+                writer.write("<row r=\"$rNum\" ht=\"$rowHt\" customHeight=\"1\">")
                 for ((cIdx, cellVal) in row.withIndex()) {
                     val colLetter = indexToColLetters(cIdx)
-                    writer.write("<c r="$colLetter$rNum" s="$styleIdx" t="inlineStr"><is><t>${escapeXml(cellVal)}</t></is></c>")
+                    val safeCellVal = escapeXml(cellVal)
+                    writer.write("<c r=\"$colLetter$rNum\" s=\"$styleIdx\" t=\"inlineStr\"><is><t>$safeCellVal</t></is></c>")
                 }
                 writer.write("</row>")
             }
             writer.write("</sheetData>")
             if (colCount > 1) {
-                writer.write("<mergeCells count="1"><mergeCell ref="A1:${lastColLetter}1"/></mergeCells>")
+                writer.write("<mergeCells count=\"1\"><mergeCell ref=\"A1:${lastColLetter}1\"/></mergeCells>")
             }
             writer.write("</worksheet>")
             writer.flush()
