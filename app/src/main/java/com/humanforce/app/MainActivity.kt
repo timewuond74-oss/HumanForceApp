@@ -259,8 +259,7 @@ class MainActivity : AppCompatActivity() {
             runWithStoragePermission {
                 try {
                     val path = FileExportManager.exportToPdf(this, currentSheet, displayedRecords)
-                    Toast.makeText(this, "تم حفظ ملف PDF في:
-$path", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم حفظ ملف PDF في: $path", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "فشل حفظ PDF: ${e.message}", Toast.LENGTH_LONG).show()
                 }
@@ -530,8 +529,7 @@ $path", Toast.LENGTH_LONG).show()
                     } else {
                         FileExportManager.exportToCsv(this, currentSheet, displayedRecords)
                     }
-                    Toast.makeText(this, "تم التصدير بنجاح إلى:
-$path", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "تم التصدير بنجاح إلى: $path", Toast.LENGTH_LONG).show()
                 } catch (e: Exception) {
                     Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
                 }
