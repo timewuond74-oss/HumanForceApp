@@ -11,10 +11,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -24,6 +26,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
+import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 
 object FileExportManager {
@@ -45,7 +48,7 @@ object FileExportManager {
         return try {
             val folder = getAppSubFolder(context, subFolder)
             val file = File(folder, fileName)
-            Pair(BufferedOutputStream(FileOutputStream(file)), "$APP_FOLDER/$subFolder/$fileName")
+            Pair(FileOutputStream(file), "$APP_FOLDER/$subFolder/$fileName")
         } catch (e: Exception) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val relPath = "${Environment.DIRECTORY_DOCUMENTS}/$APP_FOLDER/$subFolder"
@@ -58,7 +61,7 @@ object FileExportManager {
                     ?: throw Exception("فشل إنشاء الملف في وحدة التخزين")
                 val os = context.contentResolver.openOutputStream(uri)
                     ?: throw Exception("فشل فتح مسار الكتابة للملف")
-                Pair(BufferedOutputStream(os), "Documents/$APP_FOLDER/$subFolder/$fileName")
+                Pair(os, "Documents/$APP_FOLDER/$subFolder/$fileName")
             } else {
                 throw e
             }
@@ -66,7 +69,50 @@ object FileExportManager {
     }
 
     private fun sanitizeFileName(name: String): String {
-        return name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        return name.replace(Regex("[\\/:*?\"<>|]"), "_").trim()
+    }
+
+    private data class HeaderLayout(
+        val hasSubHeaders: Boolean,
+        val topTitles: List<String>,
+        val subTitles: List<String>,
+        val mergeSpans: List<Pair<Int, Int>>
+    )
+
+    private fun analyzeHeaders(headers: List<String>): HeaderLayout {
+        val hasSub = headers.any { it.contains(" - ") }
+        if (!hasSub) {
+            return HeaderLayout(false, headers, headers, emptyList())
+        }
+        val topTitles = MutableList(headers.size) { "" }
+        val subTitles = MutableList(headers.size) { "" }
+        val spans = mutableListOf<Pair<Int, Int>>()
+
+        var i = 0
+        while (i < headers.size) {
+            val h = headers[i]
+            val sepIdx = h.indexOf(" - ")
+            if (sepIdx > 0) {
+                val groupName = h.substring(0, sepIdx).trim()
+                var end = i
+                while (end + 1 < headers.size && headers[end + 1].startsWith("$groupName - ")) {
+                    end++
+                }
+                topTitles[i] = groupName
+                for (k in i..end) {
+                    subTitles[k] = headers[k].substringAfter(" - ").trim()
+                }
+                if (end > i) {
+                    spans.add(Pair(i, end))
+                }
+                i = end + 1
+            } else {
+                topTitles[i] = h
+                subTitles[i] = ""
+                i++
+            }
+        }
+        return HeaderLayout(true, topTitles, subTitles, spans)
     }
 
     fun exportToCsv(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
@@ -77,17 +123,16 @@ object FileExportManager {
         val (os, savedPath) = openExportStream(context, "Csv", fileName, "text/csv")
         os.use { out ->
             out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-            val sb = StringBuilder()
-            sb.append(escapeCsv(customTitle)).append("\n")
-            sb.append(headers.joinToString(",") { escapeCsv(it) }).append("\n")
+            val writer = OutputStreamWriter(BufferedOutputStream(out), StandardCharsets.UTF_8)
+            writer.write(escapeCsv(customTitle) + "\n")
+            writer.write(headers.joinToString(",") { escapeCsv(it) } + "\n")
             for ((idx, r) in records.withIndex()) {
                 val row = headers.indices.map { colIdx ->
                     if (colIdx == 0) (idx + 1).toString() else r.getColumnValue(colIdx)
                 }
-                sb.append(row.joinToString(",") { escapeCsv(it) }).append("\n")
+                writer.write(row.joinToString(",") { escapeCsv(it) } + "\n")
             }
-            out.write(sb.toString().toByteArray(StandardCharsets.UTF_8))
-            out.flush()
+            writer.flush()
         }
         return savedPath
     }
@@ -103,39 +148,54 @@ object FileExportManager {
             fileName,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
-        val rows = ArrayList<List<String>>(records.size + 1)
-        rows.add(headers)
-        for ((idx, r) in records.withIndex()) {
-            val row = headers.indices.map { colIdx ->
-                if (colIdx == 0) (idx + 1).toString() else r.getColumnValue(colIdx)
-            }
-            rows.add(row)
-        }
         os.use { out ->
-            writeStyledTableXlsx(out, sheetName, customTitle, rows)
+            writeStyledTableXlsx(out, sheetName, customTitle, headers, records)
         }
         return savedPath
     }
 
-    private fun calculateSmartColumnWeights(headers: List<String>, records: List<ForceRecord>): FloatArray {
+    fun exportToWordDocx(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
+        val headers = SheetConfig.sheets[sheetName] ?: return ""
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        val safeTitle = sanitizeFileName(customTitle)
+        val fileName = "${safeTitle}_$stamp.docx"
+        val (os, savedPath) = openExportStream(
+            context,
+            "Word",
+            fileName,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        os.use { out ->
+            writeStyledTableDocx(out, customTitle, headers, records)
+        }
+        return savedPath
+    }
+
+    private fun calculateSmartColumnWidths(
+        headers: List<String>,
+        records: List<ForceRecord>,
+        totalAvailableWidth: Float
+    ): FloatArray {
         val colCount = headers.size
-        val maxLens = IntArray(colCount) { idx ->
-            maxOf(headers[idx].length, 3)
-        }
+        val rawScores = FloatArray(colCount)
         val sampleLimit = minOf(records.size, 300)
-        for (i in 0 until sampleLimit) {
-            val r = records[i]
-            for (c in 0 until colCount) {
-                val len = if (c == 0) (i + 1).toString().length else r.getColumnValue(c).length
-                if (len > maxLens[c]) maxLens[c] = len
+
+        for (c in 0 until colCount) {
+            if (c == 0) {
+                rawScores[c] = 3.5f
+                continue
             }
+            val headerPart = headers[c].substringAfter(" - ").trim()
+            var maxLen = headerPart.length.toFloat()
+            for (rIdx in 0 until sampleLimit) {
+                val len = records[rIdx].getColumnValue(c).length.toFloat()
+                if (len > maxLen) maxLen = len
+            }
+            rawScores[c] = maxLen.coerceIn(4f, 34f)
         }
-        val raw = FloatArray(colCount) { c ->
-            val capped = minOf(maxLens[c], 38).toFloat()
-            if (c == 0) maxOf(capped * 0.85f, 3.0f) else maxOf(capped + 2.0f, 5.0f)
-        }
-        val sum = raw.sum().takeIf { it > 0f } ?: 1f
-        return FloatArray(colCount) { raw[it] / sum }
+
+        val sumScores = rawScores.sum().coerceAtLeast(1f)
+        return FloatArray(colCount) { (rawScores[it] / sumScores) * totalAvailableWidth }
     }
 
     private fun drawFittedTextInOneLine(
@@ -145,7 +205,7 @@ object FileExportManager {
         baselineY: Float,
         maxWidth: Float,
         basePaint: Paint,
-        minTextSize: Float = 5.0f
+        minTextSize: Float = 4.5f
     ) {
         if (text.isEmpty()) return
         val paint = Paint(basePaint)
@@ -157,49 +217,10 @@ object FileExportManager {
         canvas.drawText(text, centerX, baselineY, paint)
     }
 
-    private data class HeaderGroup(
-        val groupTitle: String,
-        val startCol: Int,
-        val endCol: Int,
-        val subTitles: List<String>
-    )
-
-    private fun buildGroupedHeaders(headers: List<String>): List<HeaderGroup> {
-        val groups = ArrayList<HeaderGroup>()
-        var i = 0
-        while (i < headers.size) {
-            val h = headers[i].trim()
-            val dashIdx = h.indexOf(" - ")
-            if (dashIdx > 0) {
-                val prefix = h.substring(0, dashIdx).trim()
-                val sub = h.substring(dashIdx + 3).trim()
-                val subs = mutableListOf(sub)
-                var j = i + 1
-                while (j < headers.size) {
-                    val nextH = headers[j].trim()
-                    val nextDash = nextH.indexOf(" - ")
-                    if (nextDash > 0 && nextH.substring(0, nextDash).trim() == prefix) {
-                        subs.add(nextH.substring(nextDash + 3).trim())
-                        j++
-                    } else {
-                        break
-                    }
-                }
-                if (subs.size > 1) {
-                    groups.add(HeaderGroup(prefix, i, j - 1, subs))
-                    i = j
-                    continue
-                }
-            }
-            groups.add(HeaderGroup(h, i, i, emptyList()))
-            i++
-        }
-        return groups
-    }
-
     fun exportToPdf(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
         val colCount = headers.size
+        val layout = analyzeHeaders(headers)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val safeTitle = sanitizeFileName(customTitle)
         val fileName = "${safeTitle}_$stamp.pdf"
@@ -212,21 +233,20 @@ object FileExportManager {
 
         val titlePaint = Paint().apply {
             color = Color.parseColor("#0F172A")
-            textSize = 16f
+            textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val headerBgPaint = Paint().apply { color = Color.parseColor("#0EA5E9") }
-        val subHeaderBgPaint = Paint().apply { color = Color.parseColor("#38BDF8") }
         val headerTextPaint = Paint().apply {
             color = Color.WHITE
-            textSize = 9.0f
+            textSize = 8.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val rowTextPaint = Paint().apply {
             color = Color.BLACK
-            textSize = 8.5f
+            textSize = 8.0f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
@@ -237,80 +257,82 @@ object FileExportManager {
         }
         val altRowPaint = Paint().apply { color = Color.parseColor("#F0F9FF") }
 
-        val weights = calculateSmartColumnWeights(headers, records)
         val tableWidth = pageWidth - (margin * 2)
-        val groups = buildGroupedHeaders(headers)
-        val hasTwoHeaderRows = groups.any { it.subTitles.isNotEmpty() }
+        val colWidths = calculateSmartColumnWidths(headers, records, tableWidth)
+
+        val colRightX = FloatArray(colCount)
+        val colLeftX = FloatArray(colCount)
+        var curRight = pageWidth - margin
+        for (i in 0 until colCount) {
+            colRightX[i] = curRight
+            colLeftX[i] = curRight - colWidths[i]
+            curRight = colLeftX[i]
+        }
 
         var pageNum = 1
         var page = pdfDoc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
         var canvas: Canvas = page.canvas
 
         fun drawPageHeader(c: Canvas): Float {
-            c.drawText(customTitle, pageWidth / 2f, 32f, titlePaint)
-            val top = 46f
-            val rowH = if (hasTwoHeaderRows) 20f else 26f
-            val totalHeaderH = if (hasTwoHeaderRows) rowH * 2 else rowH
-
-            c.drawRect(margin, top, pageWidth - margin, top + totalHeaderH, headerBgPaint)
-
-            val colRightX = FloatArray(colCount)
-            val colLeftX = FloatArray(colCount)
-            var curRight = pageWidth - margin
-            for (i in 0 until colCount) {
-                val w = tableWidth * weights[i]
-                colRightX[i] = curRight
-                colLeftX[i] = curRight - w
-                curRight -= w
-            }
-
-            for (g in groups) {
-                val gRight = colRightX[g.startCol]
-                val gLeft = colLeftX[g.endCol]
-                val gWidth = gRight - gLeft
-
-                if (g.subTitles.isEmpty()) {
-                    c.drawRect(gLeft, top, gRight, top + totalHeaderH, borderPaint)
+            c.drawText(customTitle, pageWidth / 2f, 30f, titlePaint)
+            val top = 42f
+            if (!layout.hasSubHeaders) {
+                val h = 25f
+                c.drawRect(margin, top, pageWidth - margin, top + h, headerBgPaint)
+                for (i in 0 until colCount) {
+                    c.drawRect(colLeftX[i], top, colRightX[i], top + h, borderPaint)
                     drawFittedTextInOneLine(
-                        canvas = c,
-                        text = g.groupTitle,
-                        centerX = (gLeft + gRight) / 2f,
-                        baselineY = top + (totalHeaderH / 2f) + 3.5f,
-                        maxWidth = gWidth - 4f,
-                        basePaint = headerTextPaint
+                        c, headers[i], (colLeftX[i] + colRightX[i]) / 2f, top + 16f, colWidths[i] - 4f, headerTextPaint
                     )
-                } else {
-                    c.drawRect(gLeft, top, gRight, top + rowH, borderPaint)
-                    drawFittedTextInOneLine(
-                        canvas = c,
-                        text = g.groupTitle,
-                        centerX = (gLeft + gRight) / 2f,
-                        baselineY = top + 14f,
-                        maxWidth = gWidth - 4f,
-                        basePaint = headerTextPaint
-                    )
-                    for (idx in g.startCol..g.endCol) {
-                        val sLeft = colLeftX[idx]
-                        val sRight = colRightX[idx]
-                        val sWidth = sRight - sLeft
-                        c.drawRect(sLeft, top + rowH, sRight, top + totalHeaderH, subHeaderBgPaint)
-                        c.drawRect(sLeft, top + rowH, sRight, top + totalHeaderH, borderPaint)
+                }
+                return top + h
+            } else {
+                val h1 = 21f
+                val h2 = 21f
+                val totalH = h1 + h2
+                c.drawRect(margin, top, pageWidth - margin, top + totalH, headerBgPaint)
+
+                var idx = 0
+                while (idx < colCount) {
+                    val span = layout.mergeSpans.firstOrNull { it.first == idx }
+                    if (span != null) {
+                        val rX = colRightX[span.first]
+                        val lX = colLeftX[span.second]
+                        c.drawRect(lX, top, rX, top + h1, borderPaint)
                         drawFittedTextInOneLine(
-                            canvas = c,
-                            text = g.subTitles[idx - g.startCol],
-                            centerX = (sLeft + sRight) / 2f,
-                            baselineY = top + rowH + 14f,
-                            maxWidth = sWidth - 4f,
-                            basePaint = headerTextPaint
+                            c, layout.topTitles[idx], (lX + rX) / 2f, top + 14f, (rX - lX) - 4f, headerTextPaint
                         )
+                        for (subIdx in span.first..span.second) {
+                            c.drawRect(colLeftX[subIdx], top + h1, colRightX[subIdx], top + totalH, borderPaint)
+                            drawFittedTextInOneLine(
+                                c, layout.subTitles[subIdx], (colLeftX[subIdx] + colRightX[subIdx]) / 2f, top + h1 + 14f, colWidths[subIdx] - 4f, headerTextPaint
+                            )
+                        }
+                        idx = span.second + 1
+                    } else if (headers[idx].contains(" - ")) {
+                        c.drawRect(colLeftX[idx], top, colRightX[idx], top + h1, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, layout.topTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + 14f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        c.drawRect(colLeftX[idx], top + h1, colRightX[idx], top + totalH, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, layout.subTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + h1 + 14f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        idx++
+                    } else {
+                        c.drawRect(colLeftX[idx], top, colRightX[idx], top + totalH, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, headers[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + (totalH / 2f) + 3f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        idx++
                     }
                 }
+                return top + totalH
             }
-            return top + totalHeaderH
         }
 
         var y = drawPageHeader(canvas)
-        val rowH = 22f
+        val rowH = 20f
 
         for ((idx, r) in records.withIndex()) {
             if (y + rowH > pageHeight - margin) {
@@ -323,21 +345,12 @@ object FileExportManager {
             if (idx % 2 == 1) {
                 canvas.drawRect(margin, y, pageWidth - margin, y + rowH, altRowPaint)
             }
-            var rightX = pageWidth - margin
             for (i in 0 until colCount) {
                 val cellText = if (i == 0) (idx + 1).toString() else r.getColumnValue(i)
-                val colW = tableWidth * weights[i]
-                val leftX = rightX - colW
-                canvas.drawRect(leftX, y, rightX, y + rowH, borderPaint)
+                canvas.drawRect(colLeftX[i], y, colRightX[i], y + rowH, borderPaint)
                 drawFittedTextInOneLine(
-                    canvas = canvas,
-                    text = cellText,
-                    centerX = (leftX + rightX) / 2f,
-                    baselineY = y + 15f,
-                    maxWidth = colW - 4f,
-                    basePaint = rowTextPaint
+                    canvas, cellText, (colLeftX[i] + colRightX[i]) / 2f, y + 13.5f, colWidths[i] - 4f, rowTextPaint
                 )
-                rightX = leftX
             }
             y += rowH
         }
@@ -432,27 +445,101 @@ object FileExportManager {
         return records.size
     }
 
-    private data class MergeRange(val startRow: Int, val startCol: Int, val endRow: Int, val endCol: Int)
-
-    private fun parseCellRef(ref: String): Pair<Int, Int> {
-        var col = 0
-        var rowStart = 0
-        for (i in ref.indices) {
-            val ch = ref[i]
-            if (ch in 'A'..'Z') {
-                col = col * 26 + (ch - 'A' + 1)
-            } else {
-                rowStart = i
-                break
-            }
+    private fun colLettersToIndex(letters: String): Int {
+        var res = 0
+        for (ch in letters) {
+            res = res * 26 + (ch - 'A' + 1)
         }
-        val row = ref.substring(rowStart).toIntOrNull() ?: 1
-        return Pair(row - 1, col - 1)
+        return res - 1
     }
 
-    // قارئ ذكي يدعم الخلايا المدموجة أفقياً وعمودياً في ترويسة Excel (مثل: العنوان -> المحافظة / المديرية / القرية)
+    private fun parseCellRef(ref: String): Pair<Int, Int> {
+        var colPart = ""
+        var rowPart = ""
+        for (ch in ref) {
+            if (ch in 'A'..'Z' || ch in 'a'..'z') colPart += ch.uppercaseChar()
+            else if (ch in '0'..'9') rowPart += ch
+        }
+        val c = if (colPart.isNotEmpty()) colLettersToIndex(colPart) else 0
+        val r = (rowPart.toIntOrNull() ?: 1) - 1
+        return Pair(r, c)
+    }
+
+    private data class MergeRange(val r1: Int, val c1: Int, val r2: Int, val c2: Int)
+
+    fun parseWordDocx(input: InputStream): List<List<String>> {
+        var docXmlBytes: ByteArray? = null
+        ZipInputStream(input).use { zis ->
+            var entry: ZipEntry?
+            while (zis.nextEntry.also { entry = it } != null) {
+                if (entry!!.name == "word/document.xml") {
+                    docXmlBytes = zis.readBytes()
+                    break
+                }
+            }
+        }
+        val bytes = docXmlBytes ?: return emptyList()
+        val rows = mutableListOf<List<String>>()
+        try {
+            val factory = SAXParserFactory.newInstance()
+            val parser = factory.newSAXParser()
+            parser.parse(InputSource(bytes.inputStream()), object : DefaultHandler() {
+                private var inTable = false
+                private var inRow = false
+                private var inCell = false
+                private var inText = false
+                private var tableFound = false
+                private val currentRow = mutableListOf<String>()
+                private val cellText = StringBuilder()
+
+                override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+                    when (qName) {
+                        "w:tbl" -> if (!tableFound) {
+                            inTable = true
+                            tableFound = true
+                        }
+                        "w:tr" -> if (inTable) {
+                            inRow = true
+                            currentRow.clear()
+                        }
+                        "w:tc" -> if (inRow) {
+                            inCell = true
+                            cellText.setLength(0)
+                        }
+                        "w:t" -> if (inCell) inText = true
+                        "w:br" -> if (inCell) cellText.append(" ")
+                    }
+                }
+
+                override fun characters(ch: CharArray, start: Int, length: Int) {
+                    if (inText) cellText.append(ch, start, length)
+                }
+
+                override fun endElement(uri: String?, localName: String?, qName: String) {
+                    when (qName) {
+                        "w:t" -> inText = false
+                        "w:tc" -> if (inCell) {
+                            currentRow.add(cellText.toString().trim())
+                            inCell = false
+                        }
+                        "w:tr" -> if (inRow) {
+                            if (currentRow.any { it.isNotBlank() }) {
+                                rows.add(currentRow.toList())
+                            }
+                            inRow = false
+                        }
+                        "w:tbl" -> if (inTable) inTable = false
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return rows
+    }
+
     fun parseExcelXlsx(input: InputStream): List<List<String>> {
-        val sharedStrings = ArrayList<String>()
+        val sharedStrings = mutableListOf<String>()
         var sheetBytes: ByteArray? = null
 
         ZipInputStream(input).use { zis ->
@@ -460,208 +547,257 @@ object FileExportManager {
             while (zis.nextEntry.also { entry = it } != null) {
                 val name = entry!!.name
                 if (name == "xl/sharedStrings.xml") {
-                    parseSharedStringsSax(zis, sharedStrings)
+                    parseSharedStringsSax(zis.readBytes(), sharedStrings)
                 } else if (name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml") && sheetBytes == null) {
                     sheetBytes = zis.readBytes()
                 }
-                zis.closeEntry()
             }
         }
 
         val bytes = sheetBytes ?: return emptyList()
-        return parseWorksheetWithMerges(bytes.inputStream(), sharedStrings)
-    }
+        val rawRows = mutableListOf<MutableList<String>>()
+        val merges = mutableListOf<MergeRange>()
 
-    private fun parseSharedStringsSax(stream: InputStream, outStrings: MutableList<String>) {
-        val factory = SAXParserFactory.newInstance()
-        val parser = factory.newSAXParser()
-        val nonClosingStream = object : InputStream() {
-            override fun read(): Int = stream.read()
-            override fun read(b: ByteArray, off: Int, len: Int): Int = stream.read(b, off, len)
-        }
-        parser.parse(nonClosingStream, object : DefaultHandler() {
-            private val sb = StringBuilder()
-            private var inSi = false
-            private var inT = false
+        try {
+            val factory = SAXParserFactory.newInstance()
+            val parser = factory.newSAXParser()
+            parser.parse(InputSource(bytes.inputStream()), object : DefaultHandler() {
+                private var inRow = false
+                private var inCell = false
+                private var inVal = false
+                private var inInlineText = false
+                private var cellType = ""
+                private var currentColIdx = -1
+                private var currentRowIdx = 0
+                private val textBuffer = StringBuilder()
+                private val rowCellsMap = mutableMapOf<Int, String>()
+                private var maxColInRow = -1
 
-            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
-                when (qName) {
-                    "si" -> {
-                        inSi = true
-                        sb.setLength(0)
+                override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+                    when (qName) {
+                        "row" -> {
+                            inRow = true
+                            rowCellsMap.clear()
+                            maxColInRow = -1
+                            val rAttr = attributes.getValue("r")?.toIntOrNull()
+                            if (rAttr != null) currentRowIdx = rAttr - 1
+                        }
+                        "c" -> {
+                            inCell = true
+                            cellType = attributes.getValue("t") ?: ""
+                            val ref = attributes.getValue("r") ?: ""
+                            currentColIdx = if (ref.isNotEmpty()) parseCellRef(ref).second else (maxColInRow + 1)
+                            if (currentColIdx > maxColInRow) maxColInRow = currentColIdx
+                            textBuffer.setLength(0)
+                        }
+                        "v" -> if (inCell) {
+                            inVal = true
+                            textBuffer.setLength(0)
+                        }
+                        "t" -> if (inCell && cellType == "inlineStr") {
+                            inInlineText = true
+                        }
+                        "mergeCell" -> {
+                            val ref = attributes.getValue("ref") ?: ""
+                            if (ref.contains(":")) {
+                                val parts = ref.split(":")
+                                val p1 = parseCellRef(parts[0])
+                                val p2 = parseCellRef(parts[1])
+                                merges.add(MergeRange(p1.first, p1.second, p2.first, p2.second))
+                            }
+                        }
                     }
-                    "t" -> if (inSi) inT = true
+                }
+
+                override fun characters(ch: CharArray, start: Int, length: Int) {
+                    if (inVal || inInlineText) {
+                        textBuffer.append(ch, start, length)
+                    }
+                }
+
+                override fun endElement(uri: String?, localName: String?, qName: String) {
+                    when (qName) {
+                        "v" -> inVal = false
+                        "t" -> inInlineText = false
+                        "c" -> {
+                            if (inCell) {
+                                val rawText = textBuffer.toString()
+                                val finalVal = when (cellType) {
+                                    "s" -> {
+                                        val idx = rawText.trim().toIntOrNull() ?: -1
+                                        if (idx in sharedStrings.indices) sharedStrings[idx] else ""
+                                    }
+                                    else -> rawText
+                                }
+                                rowCellsMap[currentColIdx] = finalVal.trim()
+                                inCell = false
+                            }
+                        }
+                        "row" -> {
+                            if (inRow) {
+                                while (rawRows.size < currentRowIdx) {
+                                    rawRows.add(mutableListOf())
+                                }
+                                if (maxColInRow >= 0) {
+                                    val list = MutableList(maxColInRow + 1) { rowCellsMap[it] ?: "" }
+                                    rawRows.add(list)
+                                } else {
+                                    rawRows.add(mutableListOf())
+                                }
+                                currentRowIdx++
+                                inRow = false
+                            }
+                        }
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        if (rawRows.isEmpty()) return emptyList()
+
+        // تحديد صف الترويسة الحقيقي حتى لو كان مدموجاً أو مسبوقاً بعنوان رئيسي أو صفوف فارغة
+        var headerRowIdx = -1
+        for (rIdx in 0 until minOf(rawRows.size, 15)) {
+            val row = rawRows[rIdx]
+            val nonEmptyCells = row.filter { it.isNotBlank() }
+            if (nonEmptyCells.isEmpty()) continue
+
+            val hasHorizontalMerge = merges.any { it.r1 == rIdx && it.c2 > it.c1 && it.c2 - it.c1 < 6 }
+            val hasKeyword = row.any { cell ->
+                val c = cell.trim()
+                c == "م" || c.contains("الرقم") || c.contains("الاسم") || c.contains("الرتبة") || c.contains("العنوان") || c.contains("الوحدة")
+            }
+
+            if ((nonEmptyCells.size >= 3 && hasKeyword) || (hasHorizontalMerge && hasKeyword)) {
+                headerRowIdx = rIdx
+                break
+            }
+        }
+
+        if (headerRowIdx >= 0) {
+            // فحص ما إذا كان هناك صف فرعي أسفل صف العناوين (إما بدمج صريح أو خلايا فرعية أسفل خلية رئيسية)
+            val subRowIdx = headerRowIdx + 1
+            val hasExplicitMerge = merges.any { it.r1 == headerRowIdx && it.c2 > it.c1 }
+            val hasVerticalMerge = merges.any { it.r1 == headerRowIdx && it.r2 == subRowIdx }
+
+            var hasImplicitSubHeader = false
+            if (subRowIdx < rawRows.size) {
+                val topRow = rawRows[headerRowIdx]
+                val subRow = rawRows[subRowIdx]
+                // إذا كان الصف التالي يحتوي على أسماء فرعية (مثل المحافظة/المديرية/القرية) في أعمدة تلي خلية رئيسية غير فارغة وأعمدتها العلوية فارغة
+                for (c in 1 until minOf(topRow.size + 3, subRow.size)) {
+                    val topVal = topRow.getOrElse(c) { "" }.trim()
+                    val subVal = subRow.getOrElse(c) { "" }.trim()
+                    val prevTopVal = topRow.getOrElse(c - 1) { "" }.trim()
+                    if (topVal.isEmpty() && subVal.isNotEmpty() && subVal.toLongOrNull() == null && prevTopVal.isNotEmpty()) {
+                        hasImplicitSubHeader = true
+                        break
+                    }
                 }
             }
 
-            override fun characters(ch: CharArray, start: Int, length: Int) {
-                if (inT) sb.append(ch, start, length)
-            }
+            if ((hasExplicitMerge || hasVerticalMerge || hasImplicitSubHeader) && subRowIdx < rawRows.size) {
+                val topRow = rawRows[headerRowIdx]
+                val subRow = rawRows[subRowIdx]
+                val maxCols = maxOf(topRow.size, subRow.size)
+                val mergedHeader = MutableList(maxCols) { "" }
 
-            override fun endElement(uri: String?, localName: String?, qName: String?) {
-                when (qName) {
-                    "t" -> inT = false
-                    "si" -> {
-                        outStrings.add(sb.toString())
+                // ملء نطاقات الدمج الصريحة إن وجدت
+                val parentAtCol = MutableList(maxCols) { "" }
+                for (m in merges) {
+                    if (m.r1 == headerRowIdx && m.c2 >= m.c1) {
+                        val pTitle = topRow.getOrElse(m.c1) { "" }.trim()
+                        if (pTitle.isNotEmpty()) {
+                            for (c in m.c1..minOf(m.c2, maxCols - 1)) {
+                                parentAtCol[c] = pTitle
+                            }
+                        }
+                    }
+                }
+
+                // ملء نطاقات الدمج الضمنية (عندما تكون الخلية العلوية فارغة وتحتها عنوان فرعي يتبع للعمود الرئيسي السابق)
+                var activeParent = ""
+                for (c in 0 until maxCols) {
+                    val explicitP = parentAtCol[c]
+                    val topVal = topRow.getOrElse(c) { "" }.trim()
+                    val subVal = subRow.getOrElse(c) { "" }.trim()
+
+                    if (explicitP.isNotEmpty()) {
+                        activeParent = explicitP
+                    } else if (topVal.isNotEmpty()) {
+                        // إذا كان هناك عنوان فرعي تحت topVal، فهو أب لمجموعة أعمدة
+                        activeParent = if (subVal.isNotEmpty() && subVal.toLongOrNull() == null) topVal else ""
+                    } else if (subVal.isEmpty() || subVal.toLongOrNull() != null) {
+                        activeParent = ""
+                    }
+
+                    mergedHeader[c] = when {
+                        activeParent.isNotEmpty() && subVal.isNotEmpty() && activeParent != subVal -> "$activeParent - $subVal"
+                        activeParent.isNotEmpty() -> activeParent
+                        topVal.isNotEmpty() && subVal.isNotEmpty() && topVal != subVal -> "$topVal - $subVal"
+                        topVal.isNotEmpty() -> topVal
+                        subVal.isNotEmpty() -> subVal
+                        else -> ""
+                    }
+                }
+
+                val cleanedResult = mutableListOf<List<String>>()
+                cleanedResult.add(mergedHeader)
+                for (r in (subRowIdx + 1) until rawRows.size) {
+                    if (rawRows[r].any { it.isNotBlank() }) {
+                        cleanedResult.add(rawRows[r])
+                    }
+                }
+                return cleanedResult
+            } else {
+                val cleanedResult = mutableListOf<List<String>>()
+                for (r in headerRowIdx until rawRows.size) {
+                    if (rawRows[r].any { it.isNotBlank() }) {
+                        cleanedResult.add(rawRows[r])
+                    }
+                }
+                return cleanedResult
+            }
+        }
+
+        return rawRows.filter { it.any { cell -> cell.isNotBlank() } }
+    }
+
+    private fun parseSharedStringsSax(xmlBytes: ByteArray, targetList: MutableList<String>) {
+        try {
+            val factory = SAXParserFactory.newInstance()
+            val parser = factory.newSAXParser()
+            parser.parse(InputSource(xmlBytes.inputStream()), object : DefaultHandler() {
+                private var inSi = false
+                private var inT = false
+                private val sb = StringBuilder()
+
+                override fun startElement(uri: String?, localName: String?, qName: String, attributes: Attributes) {
+                    if (qName == "si") {
+                        inSi = true
+                        sb.setLength(0)
+                    } else if (qName == "t" && inSi) {
+                        inT = true
+                    }
+                }
+
+                override fun characters(ch: CharArray, start: Int, length: Int) {
+                    if (inT) sb.append(ch, start, length)
+                }
+
+                override fun endElement(uri: String?, localName: String?, qName: String) {
+                    if (qName == "t") inT = false
+                    else if (qName == "si") {
+                        targetList.add(sb.toString())
                         inSi = false
                     }
                 }
-            }
-        })
-    }
-
-    private fun parseWorksheetWithMerges(stream: InputStream, sharedStrings: List<String>): List<List<String>> {
-        val rawGrid = HashMap<Int, HashMap<Int, String>>()
-        val merges = ArrayList<MergeRange>()
-        var maxRow = -1
-        var maxCol = -1
-
-        val factory = SAXParserFactory.newInstance()
-        val parser = factory.newSAXParser()
-
-        parser.parse(stream, object : DefaultHandler() {
-            private var currentRowIdx = 0
-            private var currentColIdx = 0
-            private var cellType = ""
-            private var inV = false
-            private var inT = false
-            private val valSb = StringBuilder()
-
-            override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
-                when (qName) {
-                    "row" -> {
-                        val rAttr = attributes?.getValue("r")?.toIntOrNull()
-                        currentRowIdx = if (rAttr != null) rAttr - 1 else (maxRow + 1)
-                        if (currentRowIdx > maxRow) maxRow = currentRowIdx
-                        currentColIdx = -1
-                    }
-                    "c" -> {
-                        val ref = attributes?.getValue("r") ?: ""
-                        if (ref.isNotEmpty()) {
-                            val (r, c) = parseCellRef(ref)
-                            currentRowIdx = r
-                            currentColIdx = c
-                        } else {
-                            currentColIdx++
-                        }
-                        if (currentRowIdx > maxRow) maxRow = currentRowIdx
-                        if (currentColIdx > maxCol) maxCol = currentColIdx
-                        cellType = attributes?.getValue("t") ?: ""
-                        valSb.setLength(0)
-                    }
-                    "v" -> inV = true
-                    "t" -> inT = true
-                    "mergeCell" -> {
-                        val ref = attributes?.getValue("ref") ?: ""
-                        val parts = ref.split(":")
-                        if (parts.size == 2) {
-                            val (sr, sc) = parseCellRef(parts[0])
-                            val (er, ec) = parseCellRef(parts[1])
-                            merges.add(MergeRange(sr, sc, er, ec))
-                            if (er > maxRow) maxRow = er
-                            if (ec > maxCol) maxCol = ec
-                        }
-                    }
-                }
-            }
-
-            override fun characters(ch: CharArray, start: Int, length: Int) {
-                if (inV || inT) valSb.append(ch, start, length)
-            }
-
-            override fun endElement(uri: String?, localName: String?, qName: String?) {
-                when (qName) {
-                    "v" -> inV = false
-                    "t" -> inT = false
-                    "c" -> {
-                        val raw = valSb.toString()
-                        val value = when (cellType) {
-                            "s" -> {
-                                val idx = raw.trim().toIntOrNull() ?: -1
-                                if (idx in sharedStrings.indices) sharedStrings[idx] else ""
-                            }
-                            else -> raw
-                        }.trim()
-                        if (value.isNotEmpty()) {
-                            rawGrid.getOrPut(currentRowIdx) { HashMap() }[currentColIdx] = value
-                        }
-                    }
-                }
-            }
-        })
-
-        if (maxRow < 0 || maxCol < 0) return emptyList()
-
-        // فحص وجود ترويسة مدموجة من صفين (مثل: العنوان مدموج على 3 أعمدة وتحته المحافظة / المديرية / القرية)
-        val headerSubMerge = merges.firstOrNull { m ->
-            m.startRow == m.endRow && m.endCol > m.startCol && m.startRow < 5 && (m.endCol - m.startCol) < maxCol
+            })
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
-
-        if (headerSubMerge != null) {
-            val topHeaderRow = headerSubMerge.startRow
-            val subHeaderRow = topHeaderRow + 1
-            val combinedHeaders = ArrayList<String>(maxCol + 1)
-
-            // خريطة للأعمدة المدموجة أفقياً في الصف العلوي
-            val horizMergeParent = HashMap<Int, String>()
-            for (m in merges) {
-                if (m.startRow == topHeaderRow && m.endRow == topHeaderRow && m.endCol > m.startCol) {
-                    val parentTitle = rawGrid[topHeaderRow]?.get(m.startCol)?.trim().orEmpty()
-                    if (parentTitle.isNotEmpty()) {
-                        for (c in m.startCol..m.endCol) {
-                            horizMergeParent[c] = parentTitle
-                        }
-                    }
-                }
-            }
-
-            for (c in 0..maxCol) {
-                val topText = rawGrid[topHeaderRow]?.get(c)?.trim().orEmpty()
-                val subText = rawGrid[subHeaderRow]?.get(c)?.trim().orEmpty()
-                val parentGroup = horizMergeParent[c]
-
-                val headerName = when {
-                    parentGroup != null && subText.isNotEmpty() -> "$parentGroup - $subText"
-                    parentGroup != null -> parentGroup
-                    topText.isNotEmpty() && subText.isNotEmpty() && topText != subText -> "$topText - $subText"
-                    topText.isNotEmpty() -> topText
-                    subText.isNotEmpty() -> subText
-                    else -> ""
-                }
-                combinedHeaders.add(headerName)
-            }
-
-            val result = ArrayList<List<String>>()
-            result.add(combinedHeaders)
-
-            for (r in (subHeaderRow + 1)..maxRow) {
-                val rowMap = rawGrid[r] ?: continue
-                val rowList = ArrayList<String>(maxCol + 1)
-                var hasContent = false
-                for (c in 0..maxCol) {
-                    val v = rowMap[c] ?: ""
-                    if (v.isNotBlank()) hasContent = true
-                    rowList.add(v)
-                }
-                if (hasContent) result.add(rowList)
-            }
-            return result
-        }
-
-        // الحالة القياسية: ترويسة من صف واحد
-        val result = ArrayList<List<String>>()
-        for (r in 0..maxRow) {
-            val rowMap = rawGrid[r] ?: continue
-            val rowList = ArrayList<String>(maxCol + 1)
-            var hasContent = false
-            for (c in 0..maxCol) {
-                val v = rowMap[c] ?: ""
-                if (v.isNotBlank()) hasContent = true
-                rowList.add(v)
-            }
-            if (hasContent) result.add(rowList)
-        }
-        return result
     }
 
     private fun indexToColLetters(index: Int): String {
@@ -674,34 +810,155 @@ object FileExportManager {
         return sb.toString()
     }
 
+    private fun writeStyledTableDocx(
+        os: OutputStream,
+        customTitle: String,
+        headers: List<String>,
+        records: List<ForceRecord>
+    ) {
+        val colCount = headers.size
+        val layout = analyzeHeaders(headers)
+        val baos = ByteArrayOutputStream()
+
+        ZipOutputStream(BufferedOutputStream(baos)).use { zos ->
+            fun addEntry(path: String, xml: String) {
+                zos.putNextEntry(ZipEntry(path))
+                zos.write(xml.toByteArray(StandardCharsets.UTF_8))
+                zos.closeEntry()
+            }
+
+            addEntry("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>""")
+
+            addEntry("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>""")
+
+            val docSb = StringBuilder()
+            docSb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p>
+      <w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>
+      <w:r><w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(customTitle)}</w:t></w:r>
+    </w:p>
+    <w:tbl>
+      <w:tblPr>
+        <w:bidiVisual/>
+        <w:tblW w:w="5000" w:type="pct"/>
+        <w:tblBorders>
+          <w:top w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+          <w:left w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+          <w:bottom w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+          <w:right w:val="single" w:sz="6" w:space="0" w:color="334155"/>
+          <w:insideH w:val="single" w:sz="4" w:space="0" w:color="334155"/>
+          <w:insideV w:val="single" w:sz="4" w:space="0" w:color="334155"/>
+        </w:tblBorders>
+      </w:tblPr>""")
+
+            fun buildCellXml(text: String, isHeader: Boolean, gridSpan: Int = 1, vMerge: String? = null): String {
+                val spanTag = if (gridSpan > 1) "<w:gridSpan w:val=\"$gridSpan\"/>" else ""
+                val vMergeTag = when (vMerge) {
+                    "restart" -> "<w:vMerge w:val=\"restart\"/>"
+                    "continue" -> "<w:vMerge/>"
+                    else -> ""
+                }
+                val shdTag = if (isHeader) "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"0EA5E9\"/>" else ""
+                val rPrTag = if (isHeader) "<w:rPr><w:b/><w:color w:val=\"FFFFFF\"/></w:rPr>" else "<w:rPr><w:color w:val=\"000000\"/></w:rPr>"
+                return """<w:tc><w:tcPr>$spanTag$vMergeTag$shdTag<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr><w:r>$rPrTag<w:t>${escapeXml(text)}</w:t></w:r></w:p></w:tc>"""
+            }
+
+            if (!layout.hasSubHeaders) {
+                docSb.append("<w:tr>")
+                for (h in headers) {
+                    docSb.append(buildCellXml(h, true))
+                }
+                docSb.append("</w:tr>")
+            } else {
+                // الصف العلوي للترويسة
+                docSb.append("<w:tr>")
+                var idx = 0
+                while (idx < colCount) {
+                    val span = layout.mergeSpans.firstOrNull { it.first == idx }
+                    if (span != null) {
+                        val spanLen = span.second - span.first + 1
+                        docSb.append(buildCellXml(layout.topTitles[idx], true, gridSpan = spanLen))
+                        idx = span.second + 1
+                    } else if (headers[idx].contains(" - ")) {
+                        docSb.append(buildCellXml(layout.topTitles[idx], true))
+                        idx++
+                    } else {
+                        docSb.append(buildCellXml(headers[idx], true, vMerge = "restart"))
+                        idx++
+                    }
+                }
+                docSb.append("</w:tr>")
+
+                // الصف السفلي للترويسة الفرعية
+                docSb.append("<w:tr>")
+                for (c in 0 until colCount) {
+                    if (headers[c].contains(" - ")) {
+                        docSb.append(buildCellXml(layout.subTitles[c], true))
+                    } else {
+                        docSb.append(buildCellXml("", true, vMerge = "continue"))
+                    }
+                }
+                docSb.append("</w:tr>")
+            }
+
+            // صفوف البيانات
+            for ((rIdx, r) in records.withIndex()) {
+                docSb.append("<w:tr>")
+                for (c in 0 until colCount) {
+                    val valStr = if (c == 0) (rIdx + 1).toString() else r.getColumnValue(c)
+                    docSb.append(buildCellXml(valStr, false))
+                }
+                docSb.append("</w:tr>")
+            }
+
+            docSb.append("""
+    </w:tbl>
+    <w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>
+  </w:body>
+</w:document>""")
+
+            addEntry("word/document.xml", docSb.toString())
+        }
+        os.write(baos.toByteArray())
+        os.flush()
+    }
+
     private fun writeStyledTableXlsx(
         os: OutputStream,
         sheetName: String,
         customTitle: String,
-        rows: List<List<String>>
+        headers: List<String>,
+        records: List<ForceRecord>
     ) {
-        val headers = rows.firstOrNull() ?: emptyList()
-        val colCount = headers.size.coerceAtLeast(1)
+        val colCount = headers.size
         val lastColLetter = indexToColLetters(colCount - 1)
-        val groups = buildGroupedHeaders(headers)
-        val hasTwoHeaderRows = groups.any { it.subTitles.isNotEmpty() }
+        val layout = analyzeHeaders(headers)
 
-        val colWidths = IntArray(colCount) { c ->
-            var maxLen = 4
-            val limit = minOf(rows.size, 400)
-            for (r in 0 until limit) {
-                val rawText = rows[r].getOrNull(c) ?: ""
-                val displayText = if (r == 0 && rawText.contains(" - ")) {
-                    rawText.substringAfter(" - ").trim()
-                } else {
-                    rawText
+        val colWidths = FloatArray(colCount) { c ->
+            if (c == 0) 7f else {
+                val hPart = headers[c].substringAfter(" - ").trim()
+                var maxLen = hPart.length
+                val limit = minOf(records.size, 300)
+                for (i in 0 until limit) {
+                    val l = records[i].getColumnValue(c).length
+                    if (l > maxLen) maxLen = l
                 }
-                if (displayText.length > maxLen) maxLen = displayText.length
+                (maxLen + 5).coerceIn(10, 42).toFloat()
             }
-            if (c == 0) minOf(maxLen + 3, 10) else minOf(maxLen + 5, 42)
         }
 
-        ZipOutputStream(os).use { zos ->
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(BufferedOutputStream(baos)).use { zos ->
             fun addEntry(path: String, xml: String) {
                 zos.putNextEntry(ZipEntry(path))
                 zos.write(xml.toByteArray(StandardCharsets.UTF_8))
@@ -740,12 +997,11 @@ object FileExportManager {
     <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
     <font><b/><sz val="15"/><color rgb="FF0F172A"/><name val="Arial"/></font>
   </fonts>
-  <fills count="5">
+  <fills count="4">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FF0EA5E9"/></patternFill></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF38BDF8"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -760,7 +1016,7 @@ object FileExportManager {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="5">
+  <cellXfs count="4">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center" wrapText="1"/>
@@ -771,112 +1027,98 @@ object FileExportManager {
     <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center" wrapText="1"/>
     </xf>
-    <xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
-      <alignment horizontal="center" vertical="center" wrapText="1"/>
-    </xf>
   </cellXfs>
 </styleSheet>""")
 
             zos.putNextEntry(ZipEntry("xl/worksheets/sheet1.xml"))
-            val writer = zos.bufferedWriter(StandardCharsets.UTF_8)
+            val writer = OutputStreamWriter(BufferedOutputStream(zos), StandardCharsets.UTF_8)
+
             writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
             writer.write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n")
             writer.write("  <sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews>\n")
-            writer.write("  <cols>")
-
+            writer.write("  <cols>\n")
             for (c in 0 until colCount) {
-                val colNum = c + 1
-                val widthVal = colWidths[c]
-                writer.write("<col min=\"$colNum\" max=\"$colNum\" width=\"$widthVal\" customWidth=\"1\"/>")
+                val cNum = c + 1
+                writer.write("    <col min=\"$cNum\" max=\"$cNum\" width=\"${colWidths[c]}\" customWidth=\"1\"/>\n")
             }
-            writer.write("</cols><sheetData>")
+            writer.write("  </cols>\n")
+            writer.write("  <sheetData>\n")
 
-            val mergeRefs = ArrayList<String>()
+            val mergeRefs = mutableListOf<String>()
+            if (colCount > 1) {
+                mergeRefs.add("A1:${lastColLetter}1")
+            }
 
-            // الصف 1: العنوان الرئيسي
             writer.write("<row r=\"1\" ht=\"34\" customHeight=\"1\">")
             for (cIdx in 0 until colCount) {
                 val colLetter = indexToColLetters(cIdx)
                 val text = if (cIdx == 0) escapeXml(customTitle) else ""
                 writer.write("<c r=\"${colLetter}1\" s=\"3\" t=\"inlineStr\"><is><t>$text</t></is></c>")
             }
-            writer.write("</row>")
-            if (colCount > 1) {
-                mergeRefs.add("A1:${lastColLetter}1")
-            }
+            writer.write("</row>\n")
 
-            // كتابة صفوف العناوين (صف واحد أو صفين مدموجين تلقائياً)
-            val dataStartRowNum: Int
-            if (!hasTwoHeaderRows) {
+            var dataStartRowNum = 3
+            if (!layout.hasSubHeaders) {
                 writer.write("<row r=\"2\" ht=\"28\" customHeight=\"1\">")
-                for (cIdx in 0 until colCount) {
+                for ((cIdx, h) in headers.withIndex()) {
                     val colLetter = indexToColLetters(cIdx)
-                    val safeHeader = escapeXml(headers.getOrElse(cIdx) { "" })
-                    writer.write("<c r=\"${colLetter}2\" s=\"1\" t=\"inlineStr\"><is><t>$safeHeader</t></is></c>")
+                    writer.write("<c r=\"${colLetter}2\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(h)}</t></is></c>")
                 }
-                writer.write("</row>")
+                writer.write("</row>\n")
                 dataStartRowNum = 3
             } else {
                 writer.write("<row r=\"2\" ht=\"24\" customHeight=\"1\">")
-                for (g in groups) {
-                    val startL = indexToColLetters(g.startCol)
-                    val endL = indexToColLetters(g.endCol)
-                    if (g.subTitles.isEmpty()) {
-                        writer.write("<c r=\"${startL}2\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(g.groupTitle)}</t></is></c>")
-                        mergeRefs.add("${startL}2:${startL}3")
-                    } else {
-                        for (c in g.startCol..g.endCol) {
-                            val cL = indexToColLetters(c)
-                            val txt = if (c == g.startCol) escapeXml(g.groupTitle) else ""
-                            writer.write("<c r=\"${cL}2\" s=\"1\" t=\"inlineStr\"><is><t>$txt</t></is></c>")
-                        }
-                        mergeRefs.add("${startL}2:${endL}2")
-                    }
+                for (cIdx in 0 until colCount) {
+                    val colLetter = indexToColLetters(cIdx)
+                    writer.write("<c r=\"${colLetter}2\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(layout.topTitles[cIdx])}</t></is></c>")
                 }
-                writer.write("</row>")
+                writer.write("</row>\n")
 
                 writer.write("<row r=\"3\" ht=\"24\" customHeight=\"1\">")
-                for (g in groups) {
-                    if (g.subTitles.isEmpty()) {
-                        val startL = indexToColLetters(g.startCol)
-                        writer.write("<c r=\"${startL}3\" s=\"1\" t=\"inlineStr\"><is><t></t></is></c>")
-                    } else {
-                        for (idx in g.startCol..g.endCol) {
-                            val cL = indexToColLetters(idx)
-                            val subTxt = escapeXml(g.subTitles[idx - g.startCol])
-                            writer.write("<c r=\"${cL}3\" s=\"4\" t=\"inlineStr\"><is><t>$subTxt</t></is></c>")
-                        }
+                for (cIdx in 0 until colCount) {
+                    val colLetter = indexToColLetters(cIdx)
+                    writer.write("<c r=\"${colLetter}3\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(layout.subTitles[cIdx])}</t></is></c>")
+                }
+                writer.write("</row>\n")
+
+                for (span in layout.mergeSpans) {
+                    val c1 = indexToColLetters(span.first)
+                    val c2 = indexToColLetters(span.second)
+                    mergeRefs.add("${c1}2:${c2}2")
+                }
+                for (cIdx in 0 until colCount) {
+                    if (!headers[cIdx].contains(" - ")) {
+                        val colLetter = indexToColLetters(cIdx)
+                        mergeRefs.add("${colLetter}2:${colLetter}3")
                     }
                 }
-                writer.write("</row>")
                 dataStartRowNum = 4
             }
 
-            // كتابة صفوف البيانات
-            for (rIdx in 1 until rows.size) {
-                val rNum = dataStartRowNum + (rIdx - 1)
-                val row = rows[rIdx]
+            for ((rIdx, r) in records.withIndex()) {
+                val rNum = rIdx + dataStartRowNum
                 writer.write("<row r=\"$rNum\" ht=\"22\" customHeight=\"1\">")
                 for (cIdx in 0 until colCount) {
                     val colLetter = indexToColLetters(cIdx)
-                    val safeCellVal = escapeXml(row.getOrElse(cIdx) { "" })
-                    writer.write("<c r=\"$colLetter$rNum\" s=\"2\" t=\"inlineStr\"><is><t>$safeCellVal</t></is></c>")
+                    val cellVal = if (cIdx == 0) (rIdx + 1).toString() else r.getColumnValue(cIdx)
+                    writer.write("<c r=\"$colLetter$rNum\" s=\"2\" t=\"inlineStr\"><is><t>${escapeXml(cellVal)}</t></is></c>")
                 }
-                writer.write("</row>")
+                writer.write("</row>\n")
             }
 
-            writer.write("</sheetData>")
+            writer.write("  </sheetData>\n")
             if (mergeRefs.isNotEmpty()) {
-                writer.write("<mergeCells count=\"${mergeRefs.size}\">")
+                writer.write("  <mergeCells count=\"${mergeRefs.size}\">\n")
                 for (ref in mergeRefs) {
-                    writer.write("<mergeCell ref=\"$ref\"/>")
+                    writer.write("    <mergeCell ref=\"$ref\"/>\n")
                 }
-                writer.write("</mergeCells>")
+                writer.write("  </mergeCells>\n")
             }
             writer.write("</worksheet>")
             writer.flush()
             zos.closeEntry()
         }
+        os.write(baos.toByteArray())
         os.flush()
     }
 
