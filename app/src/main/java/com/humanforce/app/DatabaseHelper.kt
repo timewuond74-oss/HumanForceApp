@@ -286,18 +286,37 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         }
     }
 
-    private fun isHeaderRow(row: List<String>): Boolean {
-        val c0 = row.getOrElse(0) { "" }.trim()
-        val c1 = row.getOrElse(1) { "" }.trim()
-        val c3 = row.getOrElse(3) { "" }.trim()
-        return c0 == "م" ||
-            c0.equals("id", ignoreCase = true) ||
-            c0.equals("no", ignoreCase = true) ||
-            c1.contains("الرقم") ||
-            c1.contains("رقم") ||
-            c3.contains("الاسم") ||
-            c3.contains("اسم") ||
-            c1.toLongOrNull() == null
+    // اكتشاف صف العناوين بدقة سواء كان في الصف الأول أو بعد صف عنوان رئيسي مدمج في Excel
+    private fun findHeaderRowIndex(rows: List<List<String>>): Int {
+        val maxCheck = minOf(rows.size, 5)
+        for (i in 0 until maxCheck) {
+            val row = rows[i]
+            val nonEmpty = row.filter { it.isNotBlank() }
+            if (nonEmpty.size < 2) continue // تخطي صف العنوان المدمج (خلية واحدة فقط)
+
+            val joined = nonEmpty.joinToString(" ")
+            val hasKeyword = joined.contains("الرقم") ||
+                joined.contains("رقم") ||
+                joined.contains("الاسم") ||
+                joined.contains("اسم") ||
+                joined.contains("الرتبة") ||
+                joined.contains("رتبة") ||
+                joined.contains("الوحدة") ||
+                joined.contains("وحدة") ||
+                nonEmpty.first().trim() == "م" ||
+                nonEmpty.first().trim().equals("id", ignoreCase = true) ||
+                nonEmpty.first().trim().equals("no", ignoreCase = true)
+
+            if (hasKeyword) return i
+        }
+        // إذا كان الصف الأول يحتوي على عدة خلايا نصية (ليست أرقاماً) فاعتبره صف العناوين
+        if (rows.isNotEmpty()) {
+            val r0 = rows[0]
+            if (r0.count { it.isNotBlank() } >= 2 && r0.getOrElse(1) { "" }.trim().toLongOrNull() == null) {
+                return 0
+            }
+        }
+        return -1
     }
 
     fun importRows(sheetName: String, rows: List<List<String>>, replaceExisting: Boolean = false): Pair<Int, Int> {
@@ -305,16 +324,23 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         var skipped = 0
         if (rows.isEmpty()) return Pair(0, 0)
 
-        val firstRow = rows.first()
-        val hasHeader = firstRow.size >= 2 && isHeaderRow(firstRow)
+        val headerRowIdx = findHeaderRowIndex(rows)
+        val hasHeader = headerRowIdx >= 0
+
         if (hasHeader) {
-            SheetConfig.updateSheetHeaders(appContext, sheetName, firstRow)
+            val headerRow = rows[headerRowIdx]
+            // تقليم الأعمدة الفارغة في نهاية صف العناوين
+            val lastNonEmpty = headerRow.indexOfLast { it.isNotBlank() }
+            val cleanHeaders = if (lastNonEmpty >= 0) headerRow.subList(0, lastNonEmpty + 1) else headerRow
+            SheetConfig.updateSheetHeaders(appContext, sheetName, cleanHeaders)
         } else {
-            val maxCols = rows.maxOfOrNull { it.size } ?: 9
+            val maxCols = rows.maxOfOrNull { r -> r.indexOfLast { it.isNotBlank() } + 1 } ?: 9
             if (maxCols > (SheetConfig.sheets[sheetName]?.size ?: 9)) {
                 SheetConfig.updateSheetHeaders(appContext, sheetName, List(maxCols) { "" })
             }
         }
+
+        val startDataIdx = if (hasHeader) headerRowIdx + 1 else 0
 
         val db = writableDatabase
         db.beginTransaction()
@@ -323,8 +349,8 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 db.delete(TABLE_RECORDS, "$COL_SHEET = ?", arrayOf(sheetName))
             }
 
-            for ((index, row) in rows.withIndex()) {
-                if (index == 0 && hasHeader) continue
+            for (index in startDataIdx until rows.size) {
+                val row = rows[index]
                 if (row.size < 2) {
                     skipped++
                     continue

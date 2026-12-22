@@ -114,6 +114,23 @@ object FileExportManager {
         return savedPath
     }
 
+    // حساب عرض الأعمدة ديناميكياً بناءً على أطول نص في كل عمود (العنوان + البيانات)
+    private fun calculateSmartColumnWidths(headers: List<String>, records: List<ForceRecord>): FloatArray {
+        val colCount = headers.size
+        val widths = FloatArray(colCount) { idx ->
+            val headerLen = headers[idx].trim().length
+            var maxDataLen = 0
+            for ((rIdx, r) in records.withIndex()) {
+                val valStr = if (idx == 0) (rIdx + 1).toString() else r.getColumnValue(idx).trim()
+                if (valStr.length > maxDataLen) maxDataLen = valStr.length
+            }
+            // إعطاء وزن يتناسب مع طول المحتوى الفعلي + هامش بسيط
+            val effectiveLen = maxOf(headerLen, maxDataLen)
+            (effectiveLen + 2.5f).coerceAtLeast(4.5f)
+        }
+        return widths
+    }
+
     private fun drawFittedTextInOneLine(
         canvas: Canvas,
         text: String,
@@ -159,10 +176,11 @@ object FileExportManager {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
+        // إلغاء تضخيم الخط (Bold) لبيانات الجدول وجعله عادياً (NORMAL)
         val rowTextPaint = Paint().apply {
             color = Color.BLACK
             textSize = 8.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
         val borderPaint = Paint().apply {
@@ -172,17 +190,10 @@ object FileExportManager {
         }
         val altRowPaint = Paint().apply { color = Color.parseColor("#F1F5F9") }
 
-        val rawWeights = FloatArray(colCount) { idx ->
-            when (idx) {
-                0 -> 0.45f
-                1 -> 1.0f
-                2 -> 0.85f
-                3 -> 2.6f
-                else -> 1.0f
-            }
-        }
-        val totalWeight = rawWeights.sum()
-        val weights = FloatArray(colCount) { rawWeights[it] / totalWeight }
+        // حساب عرض كل عمود بدقة وفقاً لطول البيانات الفعلية فيه
+        val smartLengths = calculateSmartColumnWidths(headers, records)
+        val totalLen = smartLengths.sum()
+        val weights = FloatArray(colCount) { smartLengths[it] / totalLen }
         val tableWidth = pageWidth - (margin * 2)
 
         var pageNum = 1
@@ -427,6 +438,19 @@ object FileExportManager {
         val lastColLetter = indexToColLetters(colCount - 1)
         val baos = ByteArrayOutputStream()
 
+        // حساب عرض كل عمود في Excel بناءً على أطول نص (العنوان أو البيانات)
+        val colWidthsXml = StringBuilder()
+        for (cIdx in 0 until colCount) {
+            var maxLen = 0
+            for (row in rows) {
+                val len = row.getOrElse(cIdx) { "" }.trim().length
+                if (len > maxLen) maxLen = len
+            }
+            val excelWidth = (maxLen + 4).coerceAtLeast(6)
+            val colNum = cIdx + 1
+            colWidthsXml.append("<col min=\"$colNum\" max=\"$colNum\" width=\"$excelWidth\" customWidth=\"1\"/>\n")
+        }
+
         ZipOutputStream(baos).use { zos ->
             fun addEntry(path: String, xml: String) {
                 zos.putNextEntry(ZipEntry(path))
@@ -459,11 +483,14 @@ object FileExportManager {
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>""")
 
+            // fontId=0: خط عادي غير مضخم لبيانات الجدول
+            // fontId=1: خط عريض أبيض لرؤوس الأعمدة
+            // fontId=2: خط عريض كبير لعنوان الجدول
             addEntry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="3">
-    <font><b/><sz val="12"/><color rgb="FF000000"/><name val="Arial"/></font>
-    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
+    <font><sz val="11"/><color rgb="FF000000"/><name val="Arial"/></font>
+    <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
     <font><b/><sz val="15"/><color rgb="FF102A43"/><name val="Arial"/></font>
   </fonts>
   <fills count="4">
@@ -504,14 +531,11 @@ object FileExportManager {
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>
   <cols>
-    <col min="1" max="1" width="8" customWidth="1"/>
-    <col min="2" max="2" width="18" customWidth="1"/>
-    <col min="3" max="3" width="16" customWidth="1"/>
-    <col min="4" max="4" width="32" customWidth="1"/>
-    <col min="5" max="30" width="20" customWidth="1"/>
+    $colWidthsXml
   </cols>
   <sheetData>""")
 
+            // الصف 1: عنوان الجدول
             sheetSb.append("<row r=\"1\" ht=\"34\" customHeight=\"1\">")
             for (cIdx in 0 until colCount) {
                 val colLetter = indexToColLetters(cIdx)
@@ -520,10 +544,12 @@ object FileExportManager {
             }
             sheetSb.append("</row>")
 
+            // الصف 2: عناوين الأعمدة المعتمدة من الكشف المستورد
+            // الصف 3+: بيانات الجدول بخط عادي (غير مضخم)
             for ((rIdx, row) in rows.withIndex()) {
                 val rNum = rIdx + 2
                 val styleIdx = if (rIdx == 0) 1 else 2
-                val rowHt = if (rIdx == 0) "28" else "24"
+                val rowHt = if (rIdx == 0) "28" else "22"
                 sheetSb.append("<row r=\"$rNum\" ht=\"$rowHt\" customHeight=\"1\">")
                 for ((cIdx, cellVal) in row.withIndex()) {
                     val colLetter = indexToColLetters(cIdx)
