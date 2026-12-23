@@ -2,9 +2,11 @@ package com.humanforce.app
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.os.Build
@@ -115,42 +117,6 @@ object FileExportManager {
         return HeaderLayout(true, topTitles, subTitles, spans)
     }
 
-    private fun activePageSetup(context: Context): PageSetupConfig {
-        val saved = PageSetupManager.loadConfig(context)
-        return if (saved.isEnabled) saved else PageSetupConfig(isEnabled = false, isLandscape = true)
-    }
-
-    private fun excelHeaderFooterText(text: String, fontName: String, size: Float, colorHex: String, bold: Boolean): String {
-        if (text.isBlank()) return ""
-        val font = when (fontName) {
-            "SERIF" -> "Times New Roman"
-            "MONOSPACE" -> "Courier New"
-            "SANS_SERIF" -> "Arial"
-            else -> "Arial"
-        }
-        val style = if (bold) "Bold" else "Regular"
-        val sizeCode = size.toInt().coerceIn(6, 36)
-        val color = colorHex.removePrefix("#").uppercase(Locale.US).takeLast(6)
-        val safeText = text.replace("&", "&&")
-        val value = "&C&\"$font,$style\"&$sizeCode&K$color$safeText"
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    }
-
-    private fun excelFormattedText(text: String, fontName: String, size: Float, colorHex: String, bold: Boolean, underline: Boolean): String {
-        if (text.isBlank()) return ""
-        val font = when (fontName) {
-            "SERIF" -> "Times New Roman"
-            "MONOSPACE" -> "Courier New"
-            "SANS_SERIF" -> "Arial"
-            else -> "Arial"
-        }
-        val style = if (bold) "Bold" else "Regular"
-        val underlineCode = if (underline) "&U" else ""
-        val color = colorHex.removePrefix("#").uppercase(Locale.US).takeLast(6)
-        val safe = text.replace("&", "&&")
-        return "&\"$font,$style\"&${size.toInt().coerceIn(6, 36)}&K$color$underlineCode$safe"
-    }
-
     fun exportToCsv(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -185,7 +151,7 @@ object FileExportManager {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
         os.use { out ->
-            writeStyledTableXlsx(out, sheetName, customTitle, headers, records, activePageSetup(context))
+            writeStyledTableXlsx(context, out, sheetName, customTitle, headers, records)
         }
         return savedPath
     }
@@ -202,7 +168,7 @@ object FileExportManager {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
         os.use { out ->
-            writeStyledTableDocx(out, customTitle, headers, records, activePageSetup(context))
+            writeStyledTableDocx(context, out, customTitle, headers, records)
         }
         return savedPath
     }
@@ -234,6 +200,15 @@ object FileExportManager {
         return FloatArray(colCount) { (rawScores[it] / sumScores) * totalAvailableWidth }
     }
 
+    // عند تعطيل إعدادات الصفحة تُستخدم القيم الافتراضية بدون ترويسة أو تذييل أو شعار
+    private fun activeSetup(context: Context): PageSetupConfig {
+        val c = PageSetupManager.loadConfig(context)
+        return if (c.isEnabled) c else PageSetupConfig()
+    }
+
+    private fun textLines(text: String): List<String> =
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
     private fun drawFittedTextInOneLine(
         canvas: Canvas,
         text: String,
@@ -261,223 +236,213 @@ object FileExportManager {
         val safeTitle = sanitizeFileName(customTitle)
         val fileName = "${safeTitle}_$stamp.pdf"
         val (os, savedPath) = openExportStream(context, "Pdf", fileName, "application/pdf")
-        val pageConfig = activePageSetup(context)
-        val enabled = pageConfig.isEnabled
-        val pdfDoc = PdfDocument()
-        val pageWidth = if (enabled && !pageConfig.isLandscape) 595 else 842
-        val pageHeight = if (enabled && !pageConfig.isLandscape) 842 else 595
-        fun pt(mm: Float?): Float = (mm ?: 0f) * 2.8346457f
-        val leftMargin = if (enabled) pageConfig.marginLeftMm?.let { pt(it) } ?: 22f else 16f
-        val rightMargin = if (enabled) pageConfig.marginRightMm?.let { pt(it) } ?: 22f else 16f
-        val topMargin = if (enabled) pageConfig.marginTopMm?.let { pt(it) } ?: 0f else 16f
-        val bottomMargin = if (enabled) pageConfig.marginBottomMm?.let { pt(it) } ?: 22f else 16f
-        val logoPaths = if (enabled) pageConfig.effectiveLogoPaths() else emptyList()
-        val logoBitmaps = logoPaths.mapNotNull { (slot, path) ->
-            val bitmap = android.graphics.BitmapFactory.decodeFile(path)
-            if (bitmap != null) Triple(slot, bitmap, path) else null
-        }
-        val footerItems = if (enabled) pageConfig.effectiveFooterItems() else emptyList()
-        val footerLineHeight = footerItems.sumOf { (it.textSize.coerceIn(7f, 24f) + 5f).toDouble() }.toFloat()
-        val footerReserve = if (footerItems.isNotEmpty()) footerLineHeight + 8f else 0f
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val pdfDoc = PdfDocument()
+        val setup = activeSetup(context)
+        val pageWidth = if (setup.isLandscape) 842 else 595
+        val pageHeight = if (setup.isLandscape) 595 else 842
+        val margin = 16f
+
+        val titlePaint = Paint().apply {
             color = Color.parseColor("#0F172A")
             textSize = 15f
+            typeface = setup.getTitleTypeface(context)
+            textAlign = Paint.Align.CENTER
+        }
+        val headerBgPaint = Paint().apply { color = Color.parseColor("#0EA5E9") }
+        val headerTextPaint = Paint().apply {
+            color = Color.WHITE
+            textSize = 8.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0EA5E9") }
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE; textSize = 8.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val rowTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK; textSize = 8f
+        val rowTextPaint = Paint().apply {
+            color = Color.BLACK
+            textSize = 8.0f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#334155"); style = Paint.Style.STROKE; strokeWidth = 0.7f
+        val borderPaint = Paint().apply {
+            color = Color.parseColor("#334155")
+            style = Paint.Style.STROKE
+            strokeWidth = 0.7f
         }
-        val altRowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F0F9FF") }
-        val tableWidth = (pageWidth - leftMargin - rightMargin).coerceAtLeast(80f)
+        val altRowPaint = Paint().apply { color = Color.parseColor("#F0F9FF") }
+
+        val tableWidth = pageWidth - (margin * 2)
         val colWidths = calculateSmartColumnWidths(headers, records, tableWidth)
+
         val colRightX = FloatArray(colCount)
         val colLeftX = FloatArray(colCount)
-        var cursorX = pageWidth - rightMargin
+        var curRight = pageWidth - margin
         for (i in 0 until colCount) {
-            colRightX[i] = cursorX
-            colLeftX[i] = cursorX - colWidths[i]
-            cursorX = colLeftX[i]
+            colRightX[i] = curRight
+            colLeftX[i] = curRight - colWidths[i]
+            curRight = colLeftX[i]
         }
 
-        fun drawTableText(canvas: Canvas, text: String, centerX: Float, baselineY: Float, maxWidth: Float, paint: Paint) {
-            if (enabled && pageConfig.isAutoFit) {
-                drawFittedTextInOneLine(canvas, text, centerX, baselineY, maxWidth, paint)
-            } else {
-                canvas.drawText(text, centerX, baselineY, paint)
-            }
+        val logo = if (setup.logoPath.isNotEmpty()) PageSetupManager.loadLogoBitmap(context) else null
+        val headerLines = textLines(setup.headerText)
+        val footerLines = textLines(setup.footerText)
+        val pageHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = setup.getHeaderColorInt()
+            textSize = setup.headerTextSize
+            typeface = setup.getHeaderTypeface(context)
+            textAlign = Paint.Align.CENTER
         }
-
-        fun drawHeaderText(canvas: Canvas, y: Float) {
-            if (!enabled || pageConfig.headerText.isBlank()) return
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = pageConfig.getHeaderColorInt()
-                textSize = pageConfig.headerTextSize.coerceIn(8f, 28f)
-                typeface = pageConfig.getHeaderTypeface()
-                textAlign = Paint.Align.CENTER
-                if (pageConfig.headerUnderline) flags = flags or Paint.UNDERLINE_TEXT_FLAG
-            }
-            val lineHeight = paint.textSize + 2f
-            pageConfig.headerText.split('\n').forEachIndexed { index, line ->
-                canvas.drawText(line, pageWidth / 2f, y + index * lineHeight, paint)
-            }
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = setup.getFooterColorInt()
+            textSize = setup.footerTextSize
+            typeface = setup.getFooterTypeface(context)
+            textAlign = Paint.Align.CENTER
         }
-
-        fun drawPageFooter(canvas: Canvas) {
-            if (footerItems.isEmpty()) return
-            var y = pageHeight - bottomMargin - footerLineHeight + 2f
-            for (item in footerItems) {
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = try { Color.parseColor(item.colorHex) } catch (_: Exception) { Color.parseColor("#475569") }
-                    textSize = item.textSize.coerceIn(7f, 24f)
-                    val base = when (item.fontName) {
-                        "SERIF" -> Typeface.SERIF
-                        "MONOSPACE" -> Typeface.MONOSPACE
-                        "SANS_SERIF" -> Typeface.SANS_SERIF
-                        else -> Typeface.DEFAULT
-                    }
-                    typeface = Typeface.create(base, if (item.bold) Typeface.BOLD else Typeface.NORMAL)
-                    textAlign = when (item.alignment) {
-                        "LEFT" -> Paint.Align.LEFT
-                        "RIGHT" -> Paint.Align.RIGHT
-                        else -> Paint.Align.CENTER
-                    }
-                    if (item.underline) flags = flags or Paint.UNDERLINE_TEXT_FLAG
-                }
-                val x = when (item.alignment) {
-                    "LEFT" -> leftMargin
-                    "RIGHT" -> pageWidth - rightMargin
-                    else -> pageWidth / 2f
-                }
-                canvas.drawText(item.text, x, y + paint.textSize, paint)
-                y += paint.textSize + 5f
-            }
+        val pageNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#334155")
+            textSize = 9f
+            textAlign = Paint.Align.CENTER
         }
-
-        var pageNum = 1
-        var page = pdfDoc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-        var canvas: Canvas = page.canvas
+        val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = titlePaint.color
+            strokeWidth = 0.6f
+        }
+        val headerLineH = setup.headerTextSize * 1.5f
+        val footerLineH = setup.footerTextSize * 1.7f
+        val logoBlockH = if (logo != null) setup.logoSize + 4f else 0f
+        val titleBaseline = 14f + logoBlockH + headerLines.size * headerLineH + 16f
+        val tableTop = titleBaseline + 12f
 
         fun drawPageHeader(c: Canvas): Float {
-            var headerBottom = 6f
-            if (enabled && (logoBitmaps.isNotEmpty() || pageConfig.headerText.isNotBlank())) {
-                val textAbove = pageConfig.headerText.isNotBlank() && pageConfig.headerTextPosition == "ABOVE"
-                val textSize = pageConfig.headerTextSize.coerceIn(8f, 28f)
-                val headerTextHeight = pageConfig.headerText.lines().size * (textSize + 2f)
-                val headerBaseY = if (pageConfig.marginTopMm != null) topMargin else 8f
-                if (textAbove) drawHeaderText(c, headerBaseY + textSize)
-                val logoTop = if (textAbove) headerBaseY + headerTextHeight + 5f else headerBaseY
-                var logoBottom = logoTop
-                for ((slot, bitmap, _) in logoBitmaps) {
-                    val maxW = 58f
-                    val maxH = 48f
-                    val scale = minOf(maxW / bitmap.width, maxH / bitmap.height, 1f)
-                    val w = bitmap.width * scale
-                    val h = bitmap.height * scale
-                    val centerX = when (slot) {
-                        "RIGHT" -> pageWidth - rightMargin - w / 2f
-                        "LEFT" -> leftMargin + w / 2f
-                        else -> pageWidth / 2f
-                    }
-                    val dst = android.graphics.RectF(centerX - w / 2f, logoTop, centerX + w / 2f, logoTop + h)
-                    c.drawBitmap(bitmap, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                    logoBottom = maxOf(logoBottom, logoTop + h)
-                }
-                if (pageConfig.headerText.isNotBlank() && !textAbove) {
-                    val textY = maxOf(logoBottom + 3f, headerBaseY + 20f)
-                    drawHeaderText(c, textY)
-                    headerBottom = maxOf(headerBottom, textY + headerTextHeight + 3f)
-                } else if (textAbove) {
-                    headerBottom = maxOf(headerBottom, headerBaseY + headerTextHeight + 5f)
-                }
-                headerBottom = maxOf(headerBottom, logoBottom)
-                val dividerY = headerBottom + 7f
-                val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.parseColor("#64748B"); strokeWidth = 0.8f
-                }
-                c.drawLine(leftMargin, dividerY, pageWidth - rightMargin, dividerY, divider)
-                headerBottom = dividerY + 7f
+            var cursor = 14f
+            if (logo != null) {
+                val h = setup.logoSize.toFloat()
+                val w = minOf(h * logo.width / logo.height, pageWidth / 3f)
+                val hFit = w * logo.height / logo.width
+                val left = (pageWidth - w) / 2f
+                c.drawBitmap(
+                    logo, null, RectF(left, cursor, left + w, cursor + hFit),
+                    Paint(Paint.FILTER_BITMAP_FLAG)
+                )
+                cursor += logoBlockH
             }
-            val titleY = maxOf(headerBottom + 15f, topMargin + 15f)
-            c.drawText(customTitle, pageWidth / 2f, titleY, titlePaint)
-            val tableTop = titleY + 12f
+            for (line in headerLines) {
+                cursor += headerLineH
+                drawFittedTextInOneLine(c, line, pageWidth / 2f, cursor - 4f, tableWidth, pageHeaderPaint)
+            }
+            val fitted = Paint(titlePaint)
+            while (fitted.measureText(customTitle) > tableWidth && fitted.textSize > 8f) fitted.textSize -= 0.3f
+            c.drawText(customTitle, pageWidth / 2f, titleBaseline, fitted)
+            // تسطير العنوان بخط رفيع
+            val half = fitted.measureText(customTitle) / 2f
+            val lineY = titleBaseline + 4f
+            c.drawLine(pageWidth / 2f - half, lineY, pageWidth / 2f + half, lineY, underlinePaint)
+            val top = tableTop
             if (!layout.hasSubHeaders) {
                 val h = 25f
-                c.drawRect(leftMargin, tableTop, pageWidth - rightMargin, tableTop + h, headerBgPaint)
+                c.drawRect(margin, top, pageWidth - margin, top + h, headerBgPaint)
                 for (i in 0 until colCount) {
-                    c.drawRect(colLeftX[i], tableTop, colRightX[i], tableTop + h, borderPaint)
-                    drawTableText(c, headers[i], (colLeftX[i] + colRightX[i]) / 2f, tableTop + 16f, colWidths[i] - 4f, headerTextPaint)
+                    c.drawRect(colLeftX[i], top, colRightX[i], top + h, borderPaint)
+                    drawFittedTextInOneLine(
+                        c, headers[i], (colLeftX[i] + colRightX[i]) / 2f, top + 16f, colWidths[i] - 4f, headerTextPaint
+                    )
                 }
-                return tableTop + h
-            }
-            val h1 = 21f
-            val h2 = 21f
-            val totalH = h1 + h2
-            c.drawRect(leftMargin, tableTop, pageWidth - rightMargin, tableTop + totalH, headerBgPaint)
-            var idx = 0
-            while (idx < colCount) {
-                val span = layout.mergeSpans.firstOrNull { it.first == idx }
-                if (span != null) {
-                    val rX = colRightX[span.first]
-                    val lX = colLeftX[span.second]
-                    c.drawRect(lX, tableTop, rX, tableTop + h1, borderPaint)
-                    drawTableText(c, layout.topTitles[idx], (lX + rX) / 2f, tableTop + 14f, (rX - lX) - 4f, headerTextPaint)
-                    for (subIdx in span.first..span.second) {
-                        c.drawRect(colLeftX[subIdx], tableTop + h1, colRightX[subIdx], tableTop + totalH, borderPaint)
-                        drawTableText(c, layout.subTitles[subIdx], (colLeftX[subIdx] + colRightX[subIdx]) / 2f, tableTop + h1 + 14f, colWidths[subIdx] - 4f, headerTextPaint)
+                return top + h
+            } else {
+                val h1 = 21f
+                val h2 = 21f
+                val totalH = h1 + h2
+                c.drawRect(margin, top, pageWidth - margin, top + totalH, headerBgPaint)
+
+                var idx = 0
+                while (idx < colCount) {
+                    val span = layout.mergeSpans.firstOrNull { it.first == idx }
+                    if (span != null) {
+                        val rX = colRightX[span.first]
+                        val lX = colLeftX[span.second]
+                        c.drawRect(lX, top, rX, top + h1, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, layout.topTitles[idx], (lX + rX) / 2f, top + 14f, (rX - lX) - 4f, headerTextPaint
+                        )
+                        for (subIdx in span.first..span.second) {
+                            c.drawRect(colLeftX[subIdx], top + h1, colRightX[subIdx], top + totalH, borderPaint)
+                            drawFittedTextInOneLine(
+                                c, layout.subTitles[subIdx], (colLeftX[subIdx] + colRightX[subIdx]) / 2f, top + h1 + 14f, colWidths[subIdx] - 4f, headerTextPaint
+                            )
+                        }
+                        idx = span.second + 1
+                    } else if (headers[idx].contains(" - ")) {
+                        c.drawRect(colLeftX[idx], top, colRightX[idx], top + h1, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, layout.topTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + 14f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        c.drawRect(colLeftX[idx], top + h1, colRightX[idx], top + totalH, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, layout.subTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + h1 + 14f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        idx++
+                    } else {
+                        c.drawRect(colLeftX[idx], top, colRightX[idx], top + totalH, borderPaint)
+                        drawFittedTextInOneLine(
+                            c, headers[idx], (colLeftX[idx] + colRightX[idx]) / 2f, top + (totalH / 2f) + 3f, colWidths[idx] - 4f, headerTextPaint
+                        )
+                        idx++
                     }
-                    idx = span.second + 1
-                } else if (headers[idx].contains(" - ")) {
-                    c.drawRect(colLeftX[idx], tableTop, colRightX[idx], tableTop + h1, borderPaint)
-                    drawTableText(c, layout.topTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, tableTop + 14f, colWidths[idx] - 4f, headerTextPaint)
-                    c.drawRect(colLeftX[idx], tableTop + h1, colRightX[idx], tableTop + totalH, borderPaint)
-                    drawTableText(c, layout.subTitles[idx], (colLeftX[idx] + colRightX[idx]) / 2f, tableTop + h1 + 14f, colWidths[idx] - 4f, headerTextPaint)
-                    idx++
-                } else {
-                    c.drawRect(colLeftX[idx], tableTop, colRightX[idx], tableTop + totalH, borderPaint)
-                    drawTableText(c, headers[idx], (colLeftX[idx] + colRightX[idx]) / 2f, tableTop + totalH / 2f + 3f, colWidths[idx] - 4f, headerTextPaint)
-                    idx++
                 }
+                return top + totalH
             }
-            return tableTop + totalH
         }
 
-        var y = drawPageHeader(canvas)
-        val rowH = if (enabled && !pageConfig.isLandscape) 18f else 20f
-        for ((idx, record) in records.withIndex()) {
-            if (y + rowH > pageHeight - bottomMargin - footerReserve) {
-                drawPageFooter(canvas)
-                pdfDoc.finishPage(page)
-                pageNum++
-                page = pdfDoc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
-                canvas = page.canvas
-                y = drawPageHeader(canvas)
-            }
-            if (idx % 2 == 1) canvas.drawRect(leftMargin, y, pageWidth - rightMargin, y + rowH, altRowPaint)
-            for (i in 0 until colCount) {
-                val cellText = if (i == 0) (idx + 1).toString() else record.getColumnValue(i)
-                canvas.drawRect(colLeftX[i], y, colRightX[i], y + rowH, borderPaint)
-                drawTableText(canvas, cellText, (colLeftX[i] + colRightX[i]) / 2f, y + 13.5f, colWidths[i] - 4f, rowTextPaint)
-            }
-            y += rowH
+        val rowH = 20f
+        val bottomLimit = pageHeight - 28f
+        val tableHeaderH = if (layout.hasSubHeaders) 42f else 25f
+        val rowsStart = tableTop + tableHeaderH
+        val perPage = ((bottomLimit - rowsStart) / rowH).toInt().coerceAtLeast(1)
+        val footerH = if (footerLines.isEmpty()) 0f else footerLines.size * footerLineH + 8f
+        val lastCapacity = ((bottomLimit - footerH - rowsStart) / rowH).toInt().coerceAtLeast(1)
+
+        val pages = records.indices.toList().chunked(perPage).toMutableList()
+        if (pages.isEmpty()) pages.add(emptyList())
+        // إن لم يتسع التذييل في الصفحة الأخيرة يُنقل آخر صف معه إلى صفحة جديدة
+        val tail = pages.last()
+        if (footerLines.isNotEmpty() && tail.size > lastCapacity) {
+            pages[pages.lastIndex] = tail.dropLast(1)
+            pages.add(tail.takeLast(1))
         }
-        drawPageFooter(canvas)
-        pdfDoc.finishPage(page)
+
+        pages.forEachIndexed { p, rowIndexes ->
+            val page = pdfDoc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, p + 1).create())
+            val canvas = page.canvas
+            var y = drawPageHeader(canvas)
+            for (idx in rowIndexes) {
+                val r = records[idx]
+                if (idx % 2 == 1) {
+                    canvas.drawRect(margin, y, pageWidth - margin, y + rowH, altRowPaint)
+                }
+                for (i in 0 until colCount) {
+                    val cellText = if (i == 0) (idx + 1).toString() else r.getColumnValue(i)
+                    canvas.drawRect(colLeftX[i], y, colRightX[i], y + rowH, borderPaint)
+                    drawFittedTextInOneLine(
+                        canvas, cellText, (colLeftX[i] + colRightX[i]) / 2f, y + 13.5f, colWidths[i] - 4f, rowTextPaint
+                    )
+                }
+                y += rowH
+            }
+            // تذييل يسار الصفحة الأخيرة: كل الأسطر متمركزة على محور عمودي واحد
+            if (p == pages.lastIndex && footerLines.isNotEmpty()) {
+                val blockW = footerLines.maxOf { footerPaint.measureText(it) }.coerceAtMost(tableWidth * 0.45f)
+                val centerX = margin + 16f + blockW / 2f
+                var lineY = bottomLimit - (footerLines.size - 1) * footerLineH - 4f
+                for (line in footerLines) {
+                    drawFittedTextInOneLine(canvas, line, centerX, lineY, blockW, footerPaint)
+                    lineY += footerLineH
+                }
+            }
+            // ترقيم الصفحات في منتصف الذيل
+            canvas.drawText("${p + 1} / ${pages.size}", pageWidth / 2f, pageHeight - 10f, pageNumPaint)
+            pdfDoc.finishPage(page)
+        }
+
         os.use { pdfDoc.writeTo(it) }
         pdfDoc.close()
-        logoBitmaps.forEach { it.second.recycle() }
         return savedPath
     }
 
@@ -930,16 +895,34 @@ object FileExportManager {
         return sb.toString()
     }
 
+    private fun docxRun(text: String, font: String, sizePt: Float, color: String, bold: Boolean, underline: Boolean = false): String {
+        val half = (sizePt * 2).toInt()
+        val b = if (bold) "<w:b/><w:bCs/>" else ""
+        val u = if (underline) "<w:u w:val=\"single\"/>" else ""
+        return "<w:r><w:rPr><w:rFonts w:ascii=\"$font\" w:hAnsi=\"$font\" w:cs=\"$font\"/>$b<w:color w:val=\"$color\"/>" +
+            "<w:sz w:val=\"$half\"/><w:szCs w:val=\"$half\"/>$u<w:rtl/></w:rPr><w:t xml:space=\"preserve\">${escapeXml(text)}</w:t></w:r>"
+    }
+
+    private fun docxPara(runs: String): String =
+        "<w:p><w:pPr><w:bidi/><w:spacing w:after=\"0\"/><w:jc w:val=\"center\"/></w:pPr>$runs</w:p>"
+
+    private fun hex6(color: Int): String = String.format("%06X", color and 0xFFFFFF)
+
     private fun writeStyledTableDocx(
+        context: Context,
         os: OutputStream,
         customTitle: String,
         headers: List<String>,
-        records: List<ForceRecord>,
-        pageConfig: PageSetupConfig
+        records: List<ForceRecord>
     ) {
         val colCount = headers.size
         val layout = analyzeHeaders(headers)
         val baos = ByteArrayOutputStream()
+        val setup = activeSetup(context)
+        val logo = if (setup.logoPath.isNotEmpty()) PageSetupManager.loadLogoBitmap(context) else null
+        val ns = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
+            "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+        val relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
         ZipOutputStream(BufferedOutputStream(baos)).use { zos ->
             fun addEntry(path: String, xml: String) {
@@ -952,8 +935,8 @@ object FileExportManager {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Default Extension="png" ContentType="image/png"/>
   <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
   <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
 </Types>""")
@@ -963,94 +946,55 @@ object FileExportManager {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
 </Relationships>""")
 
-            val headerColor = pageConfig.headerColorHex.removePrefix("#").takeLast(6)
-            val wordFont = { name: String -> when (name) { "SERIF" -> "Times New Roman"; "MONOSPACE" -> "Courier New"; "SANS_SERIF" -> "Arial"; else -> "Arial" } }
-            val pageOrientationAttribute = if (pageConfig.isEnabled && !pageConfig.isLandscape) " w:orient=\"portrait\"" else " w:orient=\"landscape\""
-            val pageWidthTwips = if (pageConfig.isEnabled && !pageConfig.isLandscape) 11906 else 16838
-            val pageHeightTwips = if (pageConfig.isEnabled && !pageConfig.isLandscape) 16838 else 11906
-            fun mmToTwips(value: Float): Int = (value * 56.6929f).toInt().coerceIn(0, 5669)
-            val hasHeaderContent = pageConfig.isEnabled && (
-                pageConfig.headerText.isNotBlank() || pageConfig.effectiveLogoPaths().isNotEmpty()
-            )
-            val footerItems = if (pageConfig.isEnabled) pageConfig.effectiveFooterItems() else emptyList()
-            val topMm = pageConfig.marginTopMm ?: if (hasHeaderContent) 30f else 12f
-            val bottomMm = pageConfig.marginBottomMm ?: if (footerItems.isNotEmpty()) 22f else 12f
-            val rightMm = pageConfig.marginRightMm ?: 12f
-            val leftMm = pageConfig.marginLeftMm ?: 12f
-            val wordLogos = if (pageConfig.isEnabled) pageConfig.effectiveLogoPaths() else emptyList()
-            val wordLogoMarkup = buildString {
-                if (wordLogos.isNotEmpty()) {
-                    append("<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/><w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/></w:tblGrid><w:tr>")
-                    for (slot in listOf("RIGHT", "CENTER", "LEFT")) {
-                        val logo = wordLogos.firstOrNull { it.first == slot }
-                        val imageMarkup = if (logo != null) {
-                            val rid = "rIdLogo$slot"
-                            """<w:r><w:pict><v:shapetype id="_x0000_t75_$slot" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe"><v:stroke joinstyle="miter"/><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/></v:shapetype><v:shape id="_x0000_i_$slot" type="#_x0000_t75_$slot" style="width:42pt;height:42pt"><v:imagedata r:id="$rid" o:title="Header Logo $slot"/></v:shape></w:pict></w:r>"""
-                        } else ""
-                        val jc = when (slot) { "RIGHT" -> "right"; "LEFT" -> "left"; else -> "center" }
-                        append("<w:tc><w:tcPr><w:tcW w:w=\"3000\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:jc w:val=\"$jc\"/></w:pPr>$imageMarkup</w:p></w:tc>")
-                    }
-                    append("</w:tr></w:tbl>")
-                }
-            }
-            val headerTextMarkup = if (pageConfig.isEnabled && pageConfig.headerText.isNotBlank()) {
-                val boldTag = if (pageConfig.headerBold) "<w:b/>" else "<w:b w:val=\"0\"/>"
-                val underlineTag = if (pageConfig.headerUnderline) "<w:u w:val=\"single\"/>" else "<w:u w:val=\"none\"/>"
-                pageConfig.headerText.split('\n').joinToString("") { line ->
-                    """<w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${wordFont(pageConfig.headerFontName)}" w:hAnsi="${wordFont(pageConfig.headerFontName)}"/>$boldTag$underlineTag<w:sz w:val="${(pageConfig.headerTextSize * 2).toInt().coerceIn(16,56)}"/><w:color w:val="$headerColor"/></w:rPr><w:t>${escapeXml(line)}</w:t></w:r></w:p>"""
-                }
-            } else ""
-            val headerDivider = """<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="64748B"/></w:pBdr><w:spacing w:after="100"/></w:pPr><w:r><w:t></w:t></w:r></w:p>"""
-            val headerContent = if (pageConfig.headerTextPosition == "ABOVE") {
-                headerTextMarkup + wordLogoMarkup + headerDivider
-            } else {
-                wordLogoMarkup + headerTextMarkup + headerDivider
-            }
-            val headerXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">$headerContent</w:hdr>"""
-            val footerXml = buildString {
-                append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">""")
-                for (item in footerItems) {
-                    val jc = when (item.alignment) { "LEFT" -> "left"; "RIGHT" -> "right"; else -> "center" }
-                    val boldTag = if (item.bold) "<w:b/>" else "<w:b w:val=\"0\"/>"
-                    val underlineTag = if (item.underline) "<w:u w:val=\"single\"/>" else "<w:u w:val=\"none\"/>"
-                    append("""<w:p><w:pPr><w:bidi/><w:jc w:val="$jc"/><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${wordFont(item.fontName)}" w:hAnsi="${wordFont(item.fontName)}"/>$boldTag$underlineTag<w:sz w:val="${(item.textSize * 2).toInt().coerceIn(12,48)}"/><w:color w:val="${item.colorHex.removePrefix("#").takeLast(6)}"/></w:rPr><w:t>${escapeXml(item.text)}</w:t></w:r></w:p>""")
-                }
-                append("</w:ftr>")
-            }
-            addEntry("word/header1.xml", headerXml)
-            addEntry("word/footer1.xml", footerXml)
             addEntry("word/_rels/document.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
-  <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
+  <Relationship Id="rId1" Type="$relNs/header" Target="header1.xml"/>
+  <Relationship Id="rId2" Type="$relNs/footer" Target="footer1.xml"/>
 </Relationships>""")
-            if (wordLogos.isNotEmpty()) {
-                val logoRels = buildString {
-                    append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
-                    for ((slot, path) in wordLogos) append("<Relationship Id=\"rIdLogo$slot\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/header_logo_$slot.png\"/>")
-                    append("</Relationships>")
-                }
-                addEntry("word/_rels/header1.xml.rels", logoRels)
-                for ((slot, path) in wordLogos) {
-                    zos.putNextEntry(ZipEntry("word/media/header_logo_$slot.png"))
-                    File(path).inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
+
+            val headerSb = StringBuilder()
+            if (logo != null) {
+                zos.putNextEntry(ZipEntry("word/media/logo.png"))
+                logo.compress(Bitmap.CompressFormat.PNG, 100, zos)
+                zos.closeEntry()
+                addEntry("word/_rels/header1.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="$relNs/image" Target="media/logo.png"/>
+</Relationships>""")
+                val cy = setup.logoSize * 12700L
+                val cx = cy * logo.width / logo.height
+                headerSb.append(docxPara(
+                    "<w:r><w:drawing><wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">" +
+                    "<wp:extent cx=\"$cx\" cy=\"$cy\"/><wp:docPr id=\"1\" name=\"logo\"/>" +
+                    "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">" +
+                    "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+                    "<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">" +
+                    "<pic:nvPicPr><pic:cNvPr id=\"1\" name=\"logo.png\"/><pic:cNvPicPr/></pic:nvPicPr>" +
+                    "<pic:blipFill><a:blip r:embed=\"rId1\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>" +
+                    "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"$cx\" cy=\"$cy\"/></a:xfrm>" +
+                    "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>" +
+                    "</a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+                ))
             }
+            for (line in textLines(setup.headerText)) {
+                headerSb.append(docxPara(docxRun(line, AppFonts.officeName(setup.headerFontName),
+                    setup.headerTextSize, hex6(setup.getHeaderColorInt()), true)))
+            }
+            if (headerSb.isEmpty()) headerSb.append("<w:p/>")
+            addEntry("word/header1.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr $ns>$headerSb</w:hdr>")
+
+            // رقم الصفحة التلقائي في منتصف الذيل
+            addEntry("word/footer1.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:ftr $ns>" +
+                "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:fldSimple w:instr=\"PAGE\"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>")
 
             val docSb = StringBuilder()
             docSb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<w:document $ns>
   <w:body>
-    <w:p>
-      <w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>
-      <w:r><w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(customTitle)}</w:t></w:r>
-    </w:p>
+    ${docxPara(docxRun(customTitle, AppFonts.officeName(setup.titleFontName), 16f, "0F172A", true, underline = true))}
     <w:tbl>
       <w:tblPr>
         <w:bidiVisual/>
-        <w:tblLayout w:type="${if (pageConfig.isAutoFit) "autofit" else "fixed"}"/>
         <w:tblW w:w="5000" w:type="pct"/>
         <w:tblBorders>
           <w:top w:val="single" w:sz="6" w:space="0" w:color="334155"/>
@@ -1122,14 +1066,24 @@ object FileExportManager {
                 docSb.append("</w:tr>")
             }
 
+            docSb.append("</w:tbl>")
+
+            // جدول بلا حدود في يسار الصفحة، يأتي بعد البيانات فيظهر في الصفحة الأخيرة فقط
+            val footerLines = textLines(setup.footerText)
+            if (footerLines.isNotEmpty()) {
+                docSb.append("<w:p/><w:tbl><w:tblPr><w:tblW w:w=\"5200\" w:type=\"dxa\"/><w:jc w:val=\"left\"/></w:tblPr>")
+                docSb.append("<w:tblGrid><w:gridCol w:w=\"5200\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"5200\" w:type=\"dxa\"/></w:tcPr>")
+                for (line in footerLines) {
+                    docSb.append(docxPara(docxRun(line, AppFonts.officeName(setup.footerFontName),
+                        setup.footerTextSize, hex6(setup.getFooterColorInt()), false)))
+                }
+                docSb.append("</w:tc></w:tr></w:tbl><w:p/>")
+            }
+
+            val pageSize = if (setup.isLandscape) "w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\""
+                else "w:w=\"11906\" w:h=\"16838\""
             docSb.append("""
-    </w:tbl>
-    <w:sectPr>
-      <w:headerReference w:type="default" r:id="rIdHeader"/>
-      <w:footerReference w:type="default" r:id="rIdFooter"/>
-      <w:pgSz w:w="$pageWidthTwips" w:h="$pageHeightTwips"$pageOrientationAttribute/>
-      <w:pgMar w:top="${mmToTwips(topMm)}" w:right="${mmToTwips(rightMm)}" w:bottom="${mmToTwips(bottomMm)}" w:left="${mmToTwips(leftMm)}" w:header="360" w:footer="360" w:gutter="0"/>
-    </w:sectPr>
+    <w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/><w:pgSz $pageSize/><w:pgMar w:top="720" w:right="567" w:bottom="720" w:left="567" w:header="284" w:footer="284" w:gutter="0"/></w:sectPr>
   </w:body>
 </w:document>""")
 
@@ -1140,15 +1094,16 @@ object FileExportManager {
     }
 
     private fun writeStyledTableXlsx(
+        context: Context,
         os: OutputStream,
         sheetName: String,
         customTitle: String,
         headers: List<String>,
-        records: List<ForceRecord>,
-        pageConfig: PageSetupConfig
+        records: List<ForceRecord>
     ) {
         val colCount = headers.size
         val lastColLetter = indexToColLetters(colCount - 1)
+        val setup = activeSetup(context)
         val layout = analyzeHeaders(headers)
 
         val colWidths = FloatArray(colCount) { c ->
@@ -1160,7 +1115,7 @@ object FileExportManager {
                     val l = records[i].getColumnValue(c).length
                     if (l > maxLen) maxLen = l
                 }
-                ((maxLen + 5).coerceIn(10, 42).toFloat() * if (pageConfig.isEnabled && !pageConfig.isLandscape) 0.72f else 1f)
+                (maxLen + 5).coerceIn(10, 42).toFloat()
             }
         }
 
@@ -1176,8 +1131,6 @@ object FileExportManager {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
@@ -1201,10 +1154,11 @@ object FileExportManager {
 
             addEntry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="3">
+  <fonts count="4">
     <font><sz val="11"/><color rgb="FF000000"/><name val="Arial"/></font>
     <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>
-    <font><b/><sz val="15"/><color rgb="FF0F172A"/><name val="Arial"/></font>
+    <font><b/><u/><sz val="15"/><color rgb="FF0F172A"/><name val="${AppFonts.officeName(setup.titleFontName)}"/></font>
+    <font><sz val="${setup.footerTextSize}"/><color rgb="FF${hex6(setup.getFooterColorInt())}"/><name val="${AppFonts.officeName(setup.footerFontName)}"/></font>
   </fonts>
   <fills count="4">
     <fill><patternFill patternType="none"/></fill>
@@ -1225,7 +1179,7 @@ object FileExportManager {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="4">
+  <cellXfs count="5">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center" wrapText="1"/>
@@ -1236,6 +1190,9 @@ object FileExportManager {
     <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">
       <alignment horizontal="center" vertical="center" wrapText="1"/>
     </xf>
+    <xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">
+      <alignment horizontal="center" vertical="center"/>
+    </xf>
   </cellXfs>
 </styleSheet>""")
 
@@ -1243,8 +1200,8 @@ object FileExportManager {
             val writer = OutputStreamWriter(BufferedOutputStream(zos), StandardCharsets.UTF_8)
 
             writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-            writer.write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\n")
-            writer.write("  <sheetPr><pageSetUpPr fitToPage=\"${if (pageConfig.isAutoFit) 1 else 0}\"/></sheetPr>\n")
+            writer.write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\n")
+            writer.write("  <sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>\n")
             writer.write("  <sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\"/></sheetViews>\n")
             writer.write("  <cols>\n")
             for (c in 0 until colCount) {
@@ -1259,7 +1216,7 @@ object FileExportManager {
                 mergeRefs.add("A1:${lastColLetter}1")
             }
 
-            writer.write("<row r=\"1\" ht=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) 30 else 34}\" customHeight=\"1\">")
+            writer.write("<row r=\"1\" ht=\"34\" customHeight=\"1\">")
             for (cIdx in 0 until colCount) {
                 val colLetter = indexToColLetters(cIdx)
                 val text = if (cIdx == 0) escapeXml(customTitle) else ""
@@ -1269,7 +1226,7 @@ object FileExportManager {
 
             var dataStartRowNum = 3
             if (!layout.hasSubHeaders) {
-                writer.write("<row r=\"2\" ht=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) 24 else 28}\" customHeight=\"1\">")
+                writer.write("<row r=\"2\" ht=\"28\" customHeight=\"1\">")
                 for ((cIdx, h) in headers.withIndex()) {
                     val colLetter = indexToColLetters(cIdx)
                     writer.write("<c r=\"${colLetter}2\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(h)}</t></is></c>")
@@ -1277,14 +1234,14 @@ object FileExportManager {
                 writer.write("</row>\n")
                 dataStartRowNum = 3
             } else {
-                writer.write("<row r=\"2\" ht=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) 20 else 24}\" customHeight=\"1\">")
+                writer.write("<row r=\"2\" ht=\"24\" customHeight=\"1\">")
                 for (cIdx in 0 until colCount) {
                     val colLetter = indexToColLetters(cIdx)
                     writer.write("<c r=\"${colLetter}2\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(layout.topTitles[cIdx])}</t></is></c>")
                 }
                 writer.write("</row>\n")
 
-                writer.write("<row r=\"3\" ht=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) 20 else 24}\" customHeight=\"1\">")
+                writer.write("<row r=\"3\" ht=\"24\" customHeight=\"1\">")
                 for (cIdx in 0 until colCount) {
                     val colLetter = indexToColLetters(cIdx)
                     writer.write("<c r=\"${colLetter}3\" s=\"1\" t=\"inlineStr\"><is><t>${escapeXml(layout.subTitles[cIdx])}</t></is></c>")
@@ -1307,13 +1264,24 @@ object FileExportManager {
 
             for ((rIdx, r) in records.withIndex()) {
                 val rNum = rIdx + dataStartRowNum
-                writer.write("<row r=\"$rNum\" ht=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) 18 else 22}\" customHeight=\"1\">")
+                writer.write("<row r=\"$rNum\" ht=\"22\" customHeight=\"1\">")
                 for (cIdx in 0 until colCount) {
                     val colLetter = indexToColLetters(cIdx)
                     val cellVal = if (cIdx == 0) (rIdx + 1).toString() else r.getColumnValue(cIdx)
                     writer.write("<c r=\"$colLetter$rNum\" s=\"2\" t=\"inlineStr\"><is><t>${escapeXml(cellVal)}</t></is></c>")
                 }
                 writer.write("</row>\n")
+            }
+
+            // تذييل يسار نهاية الجدول (الورقة من اليمين لليسار، فاليسار هو آخر الأعمدة)
+            var firstFooterCol = colCount - 1
+            var footerWidth = colWidths[firstFooterCol]
+            while (firstFooterCol > 0 && footerWidth < 35f) footerWidth += colWidths[--firstFooterCol]
+            textLines(setup.footerText).forEachIndexed { i, line ->
+                val rNum = dataStartRowNum + records.size + 1 + i
+                val from = "${indexToColLetters(firstFooterCol)}$rNum"
+                writer.write("<row r=\"$rNum\"><c r=\"$from\" s=\"4\" t=\"inlineStr\"><is><t>${escapeXml(line)}</t></is></c></row>\n")
+                if (firstFooterCol < colCount - 1) mergeRefs.add("$from:$lastColLetter$rNum")
             }
 
             writer.write("  </sheetData>\n")
@@ -1324,63 +1292,14 @@ object FileExportManager {
                 }
                 writer.write("  </mergeCells>\n")
             }
-            fun mmToIn(value: Float): String = String.format(Locale.US, "%.3f", value / 25.4f)
-            val hasHeader = pageConfig.headerText.isNotBlank() || pageConfig.effectiveLogoPaths().isNotEmpty()
-            val footerItems = pageConfig.effectiveFooterItems()
-            val topMm = pageConfig.marginTopMm ?: if (hasHeader) 28f else 12f
-            val bottomMm = pageConfig.marginBottomMm ?: if (footerItems.isNotEmpty()) 22f else 12f
-            val rightMm = pageConfig.marginRightMm ?: 12f
-            val leftMm = pageConfig.marginLeftMm ?: 12f
-            writer.write("  <pageMargins left=\"${mmToIn(leftMm)}\" right=\"${mmToIn(rightMm)}\" top=\"${mmToIn(topMm)}\" bottom=\"${mmToIn(bottomMm)}\" header=\"0.20\" footer=\"0.20\"/>\n")
-            writer.write("  <pageSetup paperSize=\"9\" orientation=\"${if (pageConfig.isEnabled && !pageConfig.isLandscape) "portrait" else "landscape"}\" fitToWidth=\"${if (pageConfig.isAutoFit) 1 else 0}\" fitToHeight=\"0\"/>\n")
-            val excelLogos = if (pageConfig.isEnabled) pageConfig.effectiveLogoPaths() else emptyList()
-            if (pageConfig.isEnabled) {
-                val centerText = if (pageConfig.headerText.isNotBlank()) {
-                    excelFormattedText(pageConfig.headerText, pageConfig.headerFontName, pageConfig.headerTextSize, pageConfig.headerColorHex, pageConfig.headerBold, pageConfig.headerUnderline)
-                } else ""
-                val centerLogo = if (excelLogos.any { it.first == "CENTER" }) "&G" else ""
-                val leftLogo = if (excelLogos.any { it.first == "LEFT" }) "&G" else ""
-                val rightLogo = if (excelLogos.any { it.first == "RIGHT" }) "&G" else ""
-                val centerPart = if (pageConfig.headerTextPosition == "ABOVE") centerText + if (centerLogo.isNotEmpty()) "\n$centerLogo" else "" else centerLogo + if (centerText.isNotEmpty()) "\n$centerText" else ""
-                val hfHeader = "&L$leftLogo&C$centerPart&R$rightLogo"
-                fun footerPart(align: String): String = footerItems.filter { it.alignment == align }.joinToString("\n") {
-                    excelFormattedText(it.text, it.fontName, it.textSize, it.colorHex, it.bold, it.underline)
-                }
-                val hfFooter = "&L${footerPart("LEFT")}&C${footerPart("CENTER")}&R${footerPart("RIGHT")}" 
-                writer.write("  <headerFooter><oddHeader>${escapeXml(hfHeader)}</oddHeader><oddFooter>${escapeXml(hfFooter)}</oddFooter></headerFooter>\n")
-                if (excelLogos.isNotEmpty()) writer.write("  <legacyDrawingHF r:id=\"rIdHF\"/>\n")
-            }
+            val orientation = if (setup.isLandscape) "landscape" else "portrait"
+            writer.write("  <pageMargins left=\"0.3\" right=\"0.3\" top=\"0.5\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>\n")
+            writer.write("  <pageSetup paperSize=\"9\" orientation=\"$orientation\" fitToWidth=\"1\" fitToHeight=\"0\"/>\n")
+            val headerXml = textLines(setup.headerText).joinToString("\n") { it.replace("&", "&&") }.take(200)
+            writer.write("  <headerFooter><oddHeader>&amp;C${escapeXml(headerXml)}</oddHeader><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter>\n")
             writer.write("</worksheet>")
             writer.flush()
             zos.closeEntry()
-
-            if (pageConfig.isEnabled && excelLogos.isNotEmpty()) {
-                addEntry("xl/worksheets/_rels/sheet1.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rIdHF" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawingHF.vml"/>
-</Relationships>""")
-                val vml = buildString {
-                    append("""<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m@4@5l@4@11@9@11@9@5xe"><v:stroke joinstyle="miter"/><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/></v:shapetype>""")
-                    for ((slot, _path) in excelLogos) {
-                        val shapeId = when (slot) { "LEFT" -> "LH"; "RIGHT" -> "RH"; else -> "CH" }
-                        val rid = "rIdLogo$slot"
-                        append("<v:shape id=\"$shapeId\" type=\"#_x0000_t75\" style=\"position:absolute;margin-left:0;margin-top:0;width:54pt;height:38pt;z-index:1\"><v:imagedata o:relid=\"$rid\" o:title=\"Header Logo $slot\"/><x:ClientData ObjectType=\"Pict\"><x:AutoPict/></x:ClientData></v:shape>")
-                    }
-                    append("</xml>")
-                }
-                addEntry("xl/drawings/vmlDrawingHF.vml", vml)
-                val imageRels = buildString {
-                    append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
-                    for ((slot, _path) in excelLogos) append("<Relationship Id=\"rIdLogo$slot\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/header_logo_$slot.png\"/>")
-                    append("</Relationships>")
-                }
-                addEntry("xl/drawings/_rels/vmlDrawingHF.vml.rels", imageRels)
-                for ((slot, path) in excelLogos) {
-                    zos.putNextEntry(ZipEntry("xl/media/header_logo_$slot.png"))
-                    File(path).inputStream().use { it.copyTo(zos) }
-                    zos.closeEntry()
-                }
-            }
         }
         os.write(baos.toByteArray())
         os.flush()
