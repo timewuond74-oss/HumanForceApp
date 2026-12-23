@@ -3,6 +3,7 @@ package com.humanforce.app
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -149,7 +150,7 @@ object FileExportManager {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
         os.use { out ->
-            writeStyledTableXlsx(out, sheetName, customTitle, headers, records)
+            writeStyledTableXlsx(out, sheetName, customTitle, headers, records, PageSetupManager.loadConfig(context))
         }
         return savedPath
     }
@@ -166,7 +167,7 @@ object FileExportManager {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
         os.use { out ->
-            writeStyledTableDocx(out, customTitle, headers, records)
+            writeStyledTableDocx(out, customTitle, headers, records, PageSetupManager.loadConfig(context))
         }
         return savedPath
     }
@@ -227,8 +228,10 @@ object FileExportManager {
         val (os, savedPath) = openExportStream(context, "Pdf", fileName, "application/pdf")
 
         val pdfDoc = PdfDocument()
-        val pageWidth = 842
-        val pageHeight = 595
+        val pageSetup = PageSetupManager.loadConfig(context)
+        val useCustomPageSetup = pageSetup.isEnabled
+        val pageWidth = if (useCustomPageSetup && !pageSetup.isLandscape) 595 else 842
+        val pageHeight = if (useCustomPageSetup && !pageSetup.isLandscape) 842 else 595
         val margin = 16f
 
         val titlePaint = Paint().apply {
@@ -237,6 +240,22 @@ object FileExportManager {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
+        val pageHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (useCustomPageSetup) pageSetup.getHeaderColorInt() else Color.parseColor("#0F172A")
+            textSize = if (useCustomPageSetup) pageSetup.headerTextSize else 0f
+            typeface = if (useCustomPageSetup) pageSetup.getHeaderTypeface() else Typeface.DEFAULT
+            textAlign = Paint.Align.CENTER
+        }
+        val pageFooterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (useCustomPageSetup) pageSetup.getFooterColorInt() else Color.parseColor("#475569")
+            textSize = if (useCustomPageSetup) pageSetup.footerTextSize else 0f
+            typeface = if (useCustomPageSetup) pageSetup.getFooterTypeface() else Typeface.DEFAULT
+            textAlign = Paint.Align.CENTER
+        }
+        val logoBitmap = if (useCustomPageSetup && pageSetup.logoPath.isNotBlank()) {
+            try { BitmapFactory.decodeFile(pageSetup.logoPath) } catch (_: Exception) { null }
+        } else null
+
         val headerBgPaint = Paint().apply { color = Color.parseColor("#0EA5E9") }
         val headerTextPaint = Paint().apply {
             color = Color.WHITE
@@ -274,8 +293,22 @@ object FileExportManager {
         var canvas: Canvas = page.canvas
 
         fun drawPageHeader(c: Canvas): Float {
-            c.drawText(customTitle, pageWidth / 2f, 30f, titlePaint)
-            val top = 42f
+            var top = 42f
+            if (useCustomPageSetup) {
+                if (pageSetup.headerText.isNotBlank()) {
+                    c.drawText(pageSetup.headerText, pageWidth / 2f, 22f, pageHeaderPaint)
+                }
+                logoBitmap?.let { bmp ->
+                    val maxLogoW = 48f
+                    val maxLogoH = 36f
+                    val scale = minOf(maxLogoW / bmp.width, maxLogoH / bmp.height, 1f)
+                    val w = bmp.width * scale
+                    val h = bmp.height * scale
+                    c.drawBitmap(bmp, null, android.graphics.RectF(pageWidth - margin - w, 6f, pageWidth - margin, 6f + h), Paint(Paint.ANTI_ALIAS_FLAG))
+                }
+                top = if (pageSetup.headerText.isNotBlank() || logoBitmap != null) 52f else 42f
+            }
+            c.drawText(customTitle, pageWidth / 2f, top - 12f, titlePaint)
             if (!layout.hasSubHeaders) {
                 val h = 25f
                 c.drawRect(margin, top, pageWidth - margin, top + h, headerBgPaint)
@@ -331,11 +364,18 @@ object FileExportManager {
             }
         }
 
+        fun drawPageFooter(c: Canvas) {
+            if (useCustomPageSetup && pageSetup.footerText.isNotBlank()) {
+                c.drawText(pageSetup.footerText, pageWidth / 2f, pageHeight - 7f, pageFooterPaint)
+            }
+        }
+
         var y = drawPageHeader(canvas)
         val rowH = 20f
 
         for ((idx, r) in records.withIndex()) {
-            if (y + rowH > pageHeight - margin) {
+            if (y + rowH > pageHeight - margin - (if (useCustomPageSetup && pageSetup.footerText.isNotBlank()) 18f else 0f)) {
+                drawPageFooter(canvas)
                 pdfDoc.finishPage(page)
                 pageNum++
                 page = pdfDoc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNum).create())
@@ -355,6 +395,7 @@ object FileExportManager {
             y += rowH
         }
 
+        drawPageFooter(canvas)
         pdfDoc.finishPage(page)
         os.use { pdfDoc.writeTo(it) }
         pdfDoc.close()
@@ -814,10 +855,12 @@ object FileExportManager {
         os: OutputStream,
         customTitle: String,
         headers: List<String>,
-        records: List<ForceRecord>
+        records: List<ForceRecord>,
+        pageSetup: PageSetupConfig
     ) {
         val colCount = headers.size
         val layout = analyzeHeaders(headers)
+        val activeSetup = pageSetup.isEnabled
         val baos = ByteArrayOutputStream()
 
         ZipOutputStream(BufferedOutputStream(baos)).use { zos ->
@@ -843,6 +886,7 @@ object FileExportManager {
             docSb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
+    ${if (activeSetup && pageSetup.headerText.isNotBlank()) "<w:p><w:pPr><w:bidi/><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val=\"${pageSetup.headerColorHex.removePrefix("#")}\"/><w:sz w:val=\"${(pageSetup.headerTextSize * 2).toInt()}\"/></w:rPr><w:t>${escapeXml(pageSetup.headerText)}</w:t></w:r></w:p>" else ""}
     <w:p>
       <w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr>
       <w:r><w:rPr><w:b/><w:sz w:val="32"/><w:color w:val="0F172A"/></w:rPr><w:t>${escapeXml(customTitle)}</w:t></w:r>
@@ -923,7 +967,8 @@ object FileExportManager {
 
             docSb.append("""
     </w:tbl>
-    <w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>
+    ${if (activeSetup && pageSetup.footerText.isNotBlank()) "<w:p><w:pPr><w:bidi/><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"${pageSetup.footerColorHex.removePrefix("#")}\"/><w:sz w:val=\"${(pageSetup.footerTextSize * 2).toInt()}\"/></w:rPr><w:t>${escapeXml(pageSetup.footerText)}</w:t></w:r></w:p>" else ""}
+    <w:sectPr><w:pgSz w:w="${if (activeSetup && !pageSetup.isLandscape) 11906 else 16838}" w:h="${if (activeSetup && !pageSetup.isLandscape) 16838 else 11906}" w:orient="${if (activeSetup && !pageSetup.isLandscape) "portrait" else "landscape"}"/></w:sectPr>
   </w:body>
 </w:document>""")
 
@@ -938,8 +983,10 @@ object FileExportManager {
         sheetName: String,
         customTitle: String,
         headers: List<String>,
-        records: List<ForceRecord>
+        records: List<ForceRecord>,
+        pageSetup: PageSetupConfig
     ) {
+        val activeSetup = pageSetup.isEnabled
         val colCount = headers.size
         val lastColLetter = indexToColLetters(colCount - 1)
         val layout = analyzeHeaders(headers)
@@ -1113,6 +1160,14 @@ object FileExportManager {
                     writer.write("    <mergeCell ref=\"$ref\"/>\n")
                 }
                 writer.write("  </mergeCells>\n")
+            }
+            if (activeSetup) {
+                writer.write("<printOptions horizontalCentered=\"1\"/>")
+                writer.write("<pageMargins left=\"0.25\" right=\"0.25\" top=\"0.55\" bottom=\"0.55\" header=\"0.2\" footer=\"0.2\"/>")
+                if (pageSetup.headerText.isNotBlank() || pageSetup.footerText.isNotBlank()) {
+                    writer.write("<headerFooter><oddHeader>${escapeXml(pageSetup.headerText)}</oddHeader><oddFooter>${escapeXml(pageSetup.footerText)}</oddFooter></headerFooter>")
+                }
+                writer.write("<pageSetup orientation=\"${if (pageSetup.isLandscape) "landscape" else "portrait"}\" fitToWidth=\"1\" fitToHeight=\"0\"/>")
             }
             writer.write("</worksheet>")
             writer.flush()

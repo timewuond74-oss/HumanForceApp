@@ -5,9 +5,11 @@ import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -46,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var comboBox1: Spinner
     private lateinit var ivSheetIcon: ImageView
     private lateinit var tvCurrentSheetBadge: TextView
+    private lateinit var btnPageSetup: Button
     private lateinit var etSearchQuery: EditText
     private lateinit var btnAdd: Button
     private lateinit var btnEdit: Button
@@ -82,8 +85,24 @@ class MainActivity : AppCompatActivity() {
     private var importFileType: Int = 0
     private var importReplaceExisting: Boolean = false
     private var pendingExportAction: (() -> Unit)? = null
+    private var onLogoPickedCallback: ((Bitmap?) -> Unit)? = null
 
     private val bgExecutor = Executors.newSingleThreadExecutor()
+
+    private val logoPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val bmp = PageSetupManager.saveTransparentLogoFromUri(this, uri)
+            if (bmp != null) {
+                onLogoPickedCallback?.invoke(bmp)
+                Toast.makeText(this, "تم تحميل الشعار بنجاح", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
+            }
+        }
+        onLogoPickedCallback = null
+    }
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -263,7 +282,6 @@ class MainActivity : AppCompatActivity() {
         val testPaint = Paint(editText.paint)
         var targetSp = defaultSizeSp
 
-        // السماح للنص بالالتفاف على سطرين (حوالي 1.85 ضعف عرض الحقل) قبل البدء بتصغير الخط
         val twoLineCapacity = availableWidth * 1.85f
         while (targetSp > minSizeSp) {
             testPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, targetSp, resources.displayMetrics)
@@ -330,6 +348,51 @@ class MainActivity : AppCompatActivity() {
         staticRowLayouts = baseLabels.map { it.parent as LinearLayout }
         labelBoxes = baseLabels.toMutableList()
         inputBoxes = baseInputs.toMutableList()
+
+        // وضع زر إعدادات الصفحة المستقل في شريط مستقل أعلى حقل المسلسل حتى لا يضغط على حقلي (م) و (1)
+        setupDedicatedPageSetupBar()
+    }
+
+    private fun setupDedicatedPageSetupBar() {
+        btnPageSetup = Button(this).apply {
+            text = "⚙ إعدادات الصفحة والترويسة"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            setPadding(dpToPx(12), dpToPx(6), dpToPx(12), dpToPx(6))
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(40)
+            ).apply {
+                bottomMargin = dpToPx(8)
+            }
+        }
+        updatePageSetupButtonAppearance()
+
+        // إضافة الزر مباشرة قبل صف حقل المسلسل (staticRowLayouts[0]) وليس بداخل صف المسلسل نفسه
+        val firstRow = staticRowLayouts.firstOrNull()
+        val fieldsParent = firstRow?.parent as? ViewGroup
+        if (fieldsParent != null) {
+            val rowIndex = fieldsParent.indexOfChild(firstRow)
+            fieldsParent.addView(btnPageSetup, rowIndex)
+        } else {
+            val rootLinear = mainScrollView.getChildAt(0) as? ViewGroup
+            rootLinear?.addView(btnPageSetup, 1)
+        }
+    }
+
+    private fun updatePageSetupButtonAppearance() {
+        val isActive = PageSetupManager.loadConfig(this).isEnabled
+        val bg = GradientDrawable().apply {
+            cornerRadius = dpToPx(10).toFloat()
+            setColor(if (isActive) Color.parseColor("#0284C7") else Color.parseColor("#334155"))
+            setStroke(dpToPx(1), if (isActive) Color.parseColor("#7DD3FC") else Color.parseColor("#64748B"))
+        }
+        btnPageSetup.background = bg
+        btnPageSetup.text = if (isActive) "⚙ إعدادات الصفحة والترويسة (مفعّلة)" else "⚙ إعدادات الصفحة والترويسة"
     }
 
     private fun updateFilterSpinnerOptions(sheetName: String) {
@@ -358,6 +421,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        btnPageSetup.setOnClickListener {
+            PageSetupManager.showPageSetupDialog(
+                context = this,
+                onPickLogoRequested = { callback ->
+                    onLogoPickedCallback = callback
+                    logoPickerLauncher.launch("image/*")
+                },
+                onSaved = {
+                    updatePageSetupButtonAppearance()
+                }
+            )
+        }
+
         btnScrollTop.setOnClickListener {
             mainScrollView.smoothScrollTo(0, 0)
         }
