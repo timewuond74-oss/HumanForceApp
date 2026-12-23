@@ -501,7 +501,7 @@ object PageSetupManager {
             val bold = styleToggle(context, "B", item.bold)
             val underline = styleToggle(context, "U", item.underline)
             underline.paintFlags = underline.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-            val remove = Button(context).apply { text = "حذف"; textSize = 11f; setTextColor(Color.RED) }
+            val remove = Button(context).apply { this.text = "حذف"; textSize = 11f; setTextColor(Color.RED) }
             controls.addView(alignment, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             controls.addView(bold)
             controls.addView(underline)
