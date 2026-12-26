@@ -1,5 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com">
-    <item android:state_pressed="true"><shape><solid android:color="#0F2342"/><corners android:radius="14dp"/></shape></item>
-    <item><shape><solid android:color="#1B365D"/><corners android:radius="14dp"/></shape></item>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#081324" />
+                    <corners android:radius="18dp" />
+                </shape>
+            </item>
+            <item android:bottom="1dp" android:top="2dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#1E3C69"
+                        android:endColor="#102340" />
+                    <corners android:radius="18dp" />
+                    <stroke android:width="1dp" android:color="#0C1B33" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#0C1B33" />
+                    <corners android:radius="18dp" />
+                </shape>
+            </item>
+            <item android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#274C82"
+                        android:endColor="#162E52" />
+                    <corners android:radius="18dp" />
+                    <stroke android:width="1dp" android:color="#102340" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
 </selector>

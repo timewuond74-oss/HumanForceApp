@@ -1,17 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape>
-            <solid android:color="#4B2570"/>
-            <stroke android:width="1.5dp" android:color="#361A52"/>
-            <corners android:radius="14dp"/>
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#361159" />
+                    <corners android:radius="18dp" />
+                </shape>
+            </item>
+            <item android:bottom="1dp" android:top="2dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#6F32A6"
+                        android:endColor="#4E1C7D" />
+                    <corners android:radius="18dp" />
+                    <stroke android:width="1dp" android:color="#401569" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item>
-        <shape>
-            <solid android:color="#663399"/>
-            <stroke android:width="1.5dp" android:color="#4B2570"/>
-            <corners android:radius="14dp"/>
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#4D1B7B" />
+                    <corners android:radius="18dp" />
+                </shape>
+            </item>
+            <item android:bottom="3dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#8842C7"
+                        android:endColor="#63269B" />
+                    <corners android:radius="18dp" />
+                    <stroke android:width="1dp" android:color="#541F85" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>
