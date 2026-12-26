@@ -2,19 +2,14 @@ package com.humanforce.app
 
 import android.app.AlertDialog
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
-import android.net.Uri
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
-import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -24,31 +19,20 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
-import java.io.File
-import java.io.FileOutputStream
 
 data class PageSetupConfig(
     val isEnabled: Boolean = false,
     val isLandscape: Boolean = true,
-    val headerText: String = "",
-    val headerFontName: String = "DEFAULT",
-    val headerTextSize: Float = 14f,
-    val headerColorHex: String = "#0F172A",
+    val titleFontName: String = "DEFAULT",
+    val tableFontName: String = "DEFAULT",
     val footerText: String = "",
     val footerFontName: String = "DEFAULT",
     val footerTextSize: Float = 10f,
-    val footerColorHex: String = "#475569",
-    val logoPath: String = "",
-    val logoSize: Int = 52,          // ارتفاع الشعار بالنقاط (pt)
-    val titleFontName: String = "DEFAULT"
+    val footerColorHex: String = "#475569"
 ) {
     fun getTitleTypeface(context: Context): Typeface = AppFonts.resolve(context, titleFontName, true)
-    fun getHeaderTypeface(context: Context): Typeface = AppFonts.resolve(context, headerFontName, true)
+    fun getTableTypeface(context: Context, bold: Boolean = false): Typeface = AppFonts.resolve(context, tableFontName, bold)
     fun getFooterTypeface(context: Context): Typeface = AppFonts.resolve(context, footerFontName, false)
-
-    fun getHeaderColorInt(): Int {
-        return try { Color.parseColor(headerColorHex) } catch (e: Exception) { Color.parseColor("#0F172A") }
-    }
 
     fun getFooterColorInt(): Int {
         return try { Color.parseColor(footerColorHex) } catch (e: Exception) { Color.parseColor("#475569") }
@@ -61,7 +45,12 @@ object AppFonts {
         "AMIRI" to ("amiri" to "Amiri"),
         "TAJAWAL" to ("tajawal" to "Tajawal"),
         "ALMARAI" to ("almarai" to "Almarai"),
-        "SCHEHERAZADE" to ("scheherazade" to "Scheherazade New")
+        "SCHEHERAZADE" to ("scheherazade" to "Scheherazade New"),
+        "CAIRO" to ("cairo" to "Cairo"),
+        "NOTO_NASKH" to ("noto_naskh" to "Noto Naskh Arabic"),
+        "NOTO_KUFI" to ("noto_kufi" to "Noto Kufi Arabic"),
+        "IBM_PLEX" to ("ibm_plex" to "IBM Plex Sans Arabic"),
+        "READEX_PRO" to ("readex_pro" to "Readex Pro")
     )
 
     fun resolve(context: Context, key: String, bold: Boolean): Typeface {
@@ -89,36 +78,67 @@ object AppFonts {
 
 object PageSetupManager {
     private const val PREFS_NAME = "HumanForce_PageSetupPrefs"
-    private const val LOGO_FILE_NAME = "custom_header_logo.png"
 
-    private val fontLabels = listOf("الخط الافتراضي (عريض)", "خط نسخ/رقعة (Serif)", "خط حديث (Sans-Serif)", "خط ثابت العرض (Monospace)", "أميري (نسخ)", "تجوال", "المراعي", "شهرزاد (نسخ)")
-    private val fontKeys = listOf("DEFAULT", "SERIF", "SANS_SERIF", "MONOSPACE", "AMIRI", "TAJAWAL", "ALMARAI", "SCHEHERAZADE")
+    private val fontLabels = listOf(
+        "الخط الافتراضي",
+        "خط نسخ/رقعة (Serif)",
+        "خط حديث (Sans-Serif)",
+        "خط ثابت العرض (Monospace)",
+        "أميري (نسخ)",
+        "تجوال (Tajawal)",
+        "المراعي (Almarai)",
+        "شهرزاد (نسخ)",
+        "القاهرة (Cairo)",
+        "نوتو نسخ (Noto Naskh)",
+        "نوتو كوفي (Noto Kufi)",
+        "آي بي إم عربي (IBM Plex)",
+        "ريدكس برو (Readex Pro)"
+    )
 
-    private val logoSizeLabels = listOf("صغير", "متوسط", "كبير", "كبير جداً")
-    private val logoSizes = listOf(36, 52, 70, 90)
+    private val fontKeys = listOf(
+        "DEFAULT",
+        "SERIF",
+        "SANS_SERIF",
+        "MONOSPACE",
+        "AMIRI",
+        "TAJAWAL",
+        "ALMARAI",
+        "SCHEHERAZADE",
+        "CAIRO",
+        "NOTO_NASKH",
+        "NOTO_KUFI",
+        "IBM_PLEX",
+        "READEX_PRO"
+    )
 
-    private val colorLabels = listOf("كحلي داكن", "أزرق سماوي", "أسود فاحم", "أحمر داكن", "أخضر زمردي", "رمادي داكن")
-    private val colorHexes = listOf("#0F172A", "#0284C7", "#000000", "#B91C1C", "#047857", "#475569")
+    private val colorLabels = listOf(
+        "كحلي داكن",
+        "أزرق سماوي",
+        "أسود فاحم",
+        "أحمر داكن",
+        "أخضر زمردي",
+        "رمادي داكن"
+    )
+    private val colorHexes = listOf(
+        "#0F172A",
+        "#0284C7",
+        "#000000",
+        "#B91C1C",
+        "#047857",
+        "#475569"
+    )
 
     fun loadConfig(context: Context): PageSetupConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val logoFile = File(context.filesDir, LOGO_FILE_NAME)
-        val savedLogoPath = if (logoFile.exists()) logoFile.absolutePath else ""
-
         return PageSetupConfig(
             isEnabled = prefs.getBoolean("isEnabled", false),
             isLandscape = prefs.getBoolean("isLandscape", true),
-            headerText = prefs.getString("headerText", "") ?: "",
-            headerFontName = prefs.getString("headerFontName", "DEFAULT") ?: "DEFAULT",
-            headerTextSize = prefs.getFloat("headerTextSize", 14f),
-            headerColorHex = prefs.getString("headerColorHex", "#0F172A") ?: "#0F172A",
+            titleFontName = prefs.getString("titleFontName", "DEFAULT") ?: "DEFAULT",
+            tableFontName = prefs.getString("tableFontName", "DEFAULT") ?: "DEFAULT",
             footerText = prefs.getString("footerText", "") ?: "",
             footerFontName = prefs.getString("footerFontName", "DEFAULT") ?: "DEFAULT",
             footerTextSize = prefs.getFloat("footerTextSize", 10f),
-            footerColorHex = prefs.getString("footerColorHex", "#475569") ?: "#475569",
-            logoPath = savedLogoPath,
-            logoSize = prefs.getInt("logoSize", 52),
-            titleFontName = prefs.getString("titleFontName", "DEFAULT") ?: "DEFAULT"
+            footerColorHex = prefs.getString("footerColorHex", "#475569") ?: "#475569"
         )
     }
 
@@ -126,63 +146,18 @@ object PageSetupManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
             putBoolean("isEnabled", config.isEnabled)
             putBoolean("isLandscape", config.isLandscape)
-            putString("headerText", config.headerText)
-            putString("headerFontName", config.headerFontName)
-            putFloat("headerTextSize", config.headerTextSize)
-            putString("headerColorHex", config.headerColorHex)
+            putString("titleFontName", config.titleFontName)
+            putString("tableFontName", config.tableFontName)
             putString("footerText", config.footerText)
             putString("footerFontName", config.footerFontName)
             putFloat("footerTextSize", config.footerTextSize)
             putString("footerColorHex", config.footerColorHex)
-            putInt("logoSize", config.logoSize)
-            putString("titleFontName", config.titleFontName)
             apply()
         }
     }
 
-    fun saveTransparentLogoFromUri(context: Context, uri: Uri): Bitmap? {
-        return try {
-            val rawBitmap = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it)
-            } ?: return null
-
-            // تصغير ذكي للشعار مع الحفاظ على الشفافية (ARGB_8888) لضمان سرعة التصدير وجودة الطباعة
-            val maxDim = 320
-            val scale = minOf(maxDim.toFloat() / rawBitmap.width, maxDim.toFloat() / rawBitmap.height, 1f)
-            val finalBitmap = if (scale < 1f) {
-                Bitmap.createScaledBitmap(
-                    rawBitmap,
-                    (rawBitmap.width * scale).toInt().coerceAtLeast(1),
-                    (rawBitmap.height * scale).toInt().coerceAtLeast(1),
-                    true
-                )
-            } else {
-                rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
-            }
-
-            val outFile = File(context.filesDir, LOGO_FILE_NAME)
-            FileOutputStream(outFile).use { fos ->
-                finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
-            }
-            finalBitmap
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    fun removeLogo(context: Context) {
-        val outFile = File(context.filesDir, LOGO_FILE_NAME)
-        if (outFile.exists()) outFile.delete()
-    }
-
-    fun loadLogoBitmap(context: Context): Bitmap? {
-        val file = File(context.filesDir, LOGO_FILE_NAME)
-        return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
-    }
-
     fun showPageSetupDialog(
         context: Context,
-        onPickLogoRequested: (onLogoUpdated: (Bitmap?) -> Unit) -> Unit,
         onSaved: ((PageSetupConfig) -> Unit)? = null
     ) {
         val current = loadConfig(context)
@@ -196,10 +171,11 @@ object PageSetupManager {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(16))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         scroll.addView(root)
 
-        // 1. زر الاختيار الرئيسي (Master Switch)
+        // 1. زر الاختيار الرئيسي
         val masterCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -222,7 +198,7 @@ object PageSetupManager {
         masterCard.addView(masterSwitch)
         root.addView(masterCard)
 
-        // حاوية الإعدادات التفصيلية (تُفعّل وتُعطّل مع الزر الرئيسي)
+        // حاوية الإعدادات التفصيلية
         val detailsContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -234,154 +210,85 @@ object PageSetupManager {
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(Color.parseColor("#0284C7"))
-                setPadding(0, dp(8), 0, dp(4))
+                setPadding(0, dp(10), 0, dp(4))
             }
         }
 
-        // 2. اتجاه الصفحة والتبديل التلقائي
-        detailsContainer.addView(createSectionTitle("1. اتجاه الصفحة والتكيف التلقائي للجدول"))
+        // 2. اتجاه الصفحة (خيارات متعامدة فوق بعضها)
+        detailsContainer.addView(createSectionTitle("1. اتجاه الصفحة"))
         val orientGroup = RadioGroup(context).apply {
-            orientation = RadioGroup.HORIZONTAL
-            gravity = Gravity.CENTER
+            orientation = RadioGroup.VERTICAL
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         val rbLandscape = RadioButton(context).apply {
             id = View.generateViewId()
             text = "أفقي (Landscape) - للجداول العريضة"
-            textSize = 13f
-            setPadding(dp(4), 0, dp(12), 0)
+            textSize = 14f
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         val rbPortrait = RadioButton(context).apply {
             id = View.generateViewId()
             text = "عمودي (Portrait)"
-            textSize = 13f
+            textSize = 14f
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
         orientGroup.addView(rbLandscape)
         orientGroup.addView(rbPortrait)
         if (current.isLandscape) rbLandscape.isChecked = true else rbPortrait.isChecked = true
         detailsContainer.addView(orientGroup)
 
-        // 3. شعار الترويسة ذو الخلفية الشفافة
-        detailsContainer.addView(createSectionTitle("2. شعار الترويسة (PNG بخلفية شفافة)"))
-        val logoBox = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        val ivPreview = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(10) }
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
-            val existingBmp = loadLogoBitmap(context)
-            if (existingBmp != null) setImageBitmap(existingBmp)
-        }
-        val btnPickLogo = Button(context).apply {
-            text = "اختيار شعار شفاف"
-            textSize = 12.5f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            }
-        }
-        val btnRemoveLogo = Button(context).apply {
-            text = "حذف"
-            textSize = 12.5f
-            setTextColor(Color.parseColor("#B91C1C"))
-        }
-        logoBox.addView(ivPreview)
-        logoBox.addView(btnPickLogo)
-        logoBox.addView(btnRemoveLogo)
-        detailsContainer.addView(logoBox)
-
-        detailsContainer.addView(createSectionTitle("حجم الشعار أعلى الصفحة"))
-        val spLogoSize = Spinner(context).apply {
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, logoSizeLabels)
-            setSelection(logoSizes.indexOf(current.logoSize).takeIf { it >= 0 } ?: 1)
-        }
-        detailsContainer.addView(spLogoSize)
-
-        detailsContainer.addView(createSectionTitle("خط عنوان الجدول"))
+        // 3. خط عنوان الجدول وخط بيانات الجدول
+        detailsContainer.addView(createSectionTitle("2. خط عنوان الجدول"))
         val spTitleFont = Spinner(context).apply {
+            setBackgroundColor(Color.WHITE)
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontLabels)
             setSelection(fontKeys.indexOf(current.titleFontName).coerceAtLeast(0))
         }
         detailsContainer.addView(spTitleFont)
 
-        btnPickLogo.setOnClickListener {
-            onPickLogoRequested { newBitmap ->
-                if (newBitmap != null) {
-                    ivPreview.setImageBitmap(newBitmap)
-                }
-            }
-        }
-        btnRemoveLogo.setOnClickListener {
-            removeLogo(context)
-            ivPreview.setImageDrawable(null)
-            Toast.makeText(context, "تم حذف الشعار", Toast.LENGTH_SHORT).show()
-        }
-
-        // 4. ترويسة أعلى الصفحة
-        detailsContainer.addView(createSectionTitle("3. نص ترويسة أعلى الصفحة (الخط واللون)"))
-        val etHeader = EditText(context).apply {
-            hint = "مثال: الجمهورية اليمنية - وزارة الدفاع / قيادة الوحدة..."
-            setText(current.headerText)
-            gravity = Gravity.CENTER
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            maxLines = 2
-            textSize = 13.5f
+        detailsContainer.addView(createSectionTitle("3. خط بيانات الجدول"))
+        val spTableFont = Spinner(context).apply {
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        detailsContainer.addView(etHeader)
-
-        val headerStyleRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, dp(4))
-        }
-        val spHeaderFont = Spinner(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            }
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontLabels)
-            setSelection(fontKeys.indexOf(current.headerFontName).coerceAtLeast(0))
+            setSelection(fontKeys.indexOf(current.tableFontName).coerceAtLeast(0))
         }
-        val spHeaderColor = Spinner(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, colorLabels)
-            setSelection(colorHexes.indexOf(current.headerColorHex).coerceAtLeast(0))
-        }
-        headerStyleRow.addView(spHeaderFont)
-        headerStyleRow.addView(spHeaderColor)
-        detailsContainer.addView(headerStyleRow)
+        detailsContainer.addView(spTableFont)
 
-        // 5. تذييل أسفل الصفحة
-        detailsContainer.addView(createSectionTitle("4. تذييل يسار الصفحة الأخيرة (سطر لكل بيان)"))
+        // 4. نصوص تذييل الصفحة (ارتفاع 6 أسطر، متعامدة ومتساوية البادئة)
+        detailsContainer.addView(createSectionTitle("4. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
         val etFooter = EditText(context).apply {
-            hint = "مثال: توقيع المختص / قائد الوحدة - سري للغاية..."
+            hint = "السطر الأول...\nالسطر الثاني...\nالسطر الثالث...\nالسطر الرابع...\nالسطر الخامس...\nالسطر السادس..."
             setText(current.footerText)
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            textDirection = View.TEXT_DIRECTION_RTL
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 6
             maxLines = 6
-            textSize = 13.5f
+            setLines(6)
+            textSize = 14f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         detailsContainer.addView(etFooter)
 
         val footerStyleRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, dp(4))
+            setPadding(0, dp(8), 0, dp(4))
         }
         val spFooterFont = Spinner(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(6)
             }
+            setBackgroundColor(Color.WHITE)
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontLabels)
             setSelection(fontKeys.indexOf(current.footerFontName).coerceAtLeast(0))
         }
         val spFooterColor = Spinner(context).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setBackgroundColor(Color.WHITE)
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, colorLabels)
             setSelection(colorHexes.indexOf(current.footerColorHex).coerceAtLeast(0))
         }
@@ -393,38 +300,28 @@ object PageSetupManager {
             detailsContainer.alpha = if (enabled) 1.0f else 0.45f
             rbLandscape.isEnabled = enabled
             rbPortrait.isEnabled = enabled
-            btnPickLogo.isEnabled = enabled
-            btnRemoveLogo.isEnabled = enabled
-            etHeader.isEnabled = enabled
-            spHeaderFont.isEnabled = enabled
-            spHeaderColor.isEnabled = enabled
+            spTitleFont.isEnabled = enabled
+            spTableFont.isEnabled = enabled
             etFooter.isEnabled = enabled
             spFooterFont.isEnabled = enabled
             spFooterColor.isEnabled = enabled
-            spLogoSize.isEnabled = enabled
-            spTitleFont.isEnabled = enabled
         }
         updateEnabledState(masterSwitch.isChecked)
         masterSwitch.setOnCheckedChangeListener { _, isChecked -> updateEnabledState(isChecked) }
 
         AlertDialog.Builder(context)
-            .setTitle("إعدادات الصفحة والترويسة")
+            .setTitle("إعدادات الصفحة")
             .setView(scroll)
             .setPositiveButton("حفظ الإعدادات") { _, _ ->
                 val updated = PageSetupConfig(
                     isEnabled = masterSwitch.isChecked,
                     isLandscape = rbLandscape.isChecked,
-                    headerText = etHeader.text.toString().trim(),
-                    headerFontName = fontKeys.getOrElse(spHeaderFont.selectedItemPosition) { "DEFAULT" },
-                    headerTextSize = 14f,
-                    headerColorHex = colorHexes.getOrElse(spHeaderColor.selectedItemPosition) { "#0F172A" },
-                    footerText = etFooter.text.toString().trim(),
+                    titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" },
+                    tableFontName = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" },
+                    footerText = etFooter.text.toString().trimEnd(),
                     footerFontName = fontKeys.getOrElse(spFooterFont.selectedItemPosition) { "DEFAULT" },
                     footerTextSize = 10f,
-                    footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" },
-                    logoPath = if (File(context.filesDir, LOGO_FILE_NAME).exists()) File(context.filesDir, LOGO_FILE_NAME).absolutePath else "",
-                    logoSize = logoSizes.getOrElse(spLogoSize.selectedItemPosition) { 52 },
-                    titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" }
+                    footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" }
                 )
                 saveConfig(context, updated)
                 Toast.makeText(

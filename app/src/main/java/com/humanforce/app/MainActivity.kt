@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -85,24 +84,8 @@ class MainActivity : AppCompatActivity() {
     private var importFileType: Int = 0
     private var importReplaceExisting: Boolean = false
     private var pendingExportAction: (() -> Unit)? = null
-    private var onLogoPickedCallback: ((Bitmap?) -> Unit)? = null
 
     private val bgExecutor = Executors.newSingleThreadExecutor()
-
-    private val logoPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            val bmp = PageSetupManager.saveTransparentLogoFromUri(this, uri)
-            if (bmp != null) {
-                onLogoPickedCallback?.invoke(bmp)
-                Toast.makeText(this, "تم تحميل الشعار بنجاح", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
-            }
-        }
-        onLogoPickedCallback = null
-    }
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -342,20 +325,51 @@ class MainActivity : AppCompatActivity() {
             findViewById(R.id.textBox7), findViewById(R.id.textBox8), findViewById(R.id.textBox9)
         )
 
-        baseLabels.forEach { setupSmartAutoFitField(it, isLabel = true) }
-        baseInputs.forEach { setupSmartAutoFitField(it, isLabel = false) }
+        // ضبط حقل المسلسل (م) بحجم صغير ومناسب، وتوسيط حقل الرقم المسلسل
+        baseLabels.forEachIndexed { index, editText ->
+            if (index == 0) {
+                editText.apply {
+                    setSingleLine(true)
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setPadding(0, 0, 0, 0)
+                    layoutParams = LinearLayout.LayoutParams(dpToPx(48), dpToPx(44)).apply {
+                        marginEnd = dpToPx(6)
+                    }
+                }
+            } else {
+                setupSmartAutoFitField(editText, isLabel = true)
+            }
+        }
+        baseInputs.forEachIndexed { index, editText ->
+            if (index == 0) {
+                editText.apply {
+                    setSingleLine(true)
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setPadding(0, 0, 0, 0)
+                    layoutParams = (layoutParams as? LinearLayout.LayoutParams)?.apply {
+                        height = dpToPx(44)
+                    }
+                }
+            } else {
+                setupSmartAutoFitField(editText, isLabel = false)
+            }
+        }
 
         staticRowLayouts = baseLabels.map { it.parent as LinearLayout }
         labelBoxes = baseLabels.toMutableList()
         inputBoxes = baseInputs.toMutableList()
 
-        // وضع زر إعدادات الصفحة المستقل في شريط مستقل أعلى حقل المسلسل حتى لا يضغط على حقلي (م) و (1)
+        // وضع زر إعدادات الصفحة في شريط مستقل أعلى حقل المسلسل
         setupDedicatedPageSetupBar()
     }
 
     private fun setupDedicatedPageSetupBar() {
         btnPageSetup = Button(this).apply {
-            text = "⚙ إعدادات الصفحة والترويسة"
+            text = "⚙ إعدادات الصفحة"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -372,7 +386,6 @@ class MainActivity : AppCompatActivity() {
         }
         updatePageSetupButtonAppearance()
 
-        // إضافة الزر مباشرة قبل صف حقل المسلسل (staticRowLayouts[0]) وليس بداخل صف المسلسل نفسه
         val firstRow = staticRowLayouts.firstOrNull()
         val fieldsParent = firstRow?.parent as? ViewGroup
         if (fieldsParent != null) {
@@ -392,7 +405,7 @@ class MainActivity : AppCompatActivity() {
             setStroke(dpToPx(1), if (isActive) Color.parseColor("#7DD3FC") else Color.parseColor("#64748B"))
         }
         btnPageSetup.background = bg
-        btnPageSetup.text = if (isActive) "⚙ إعدادات الصفحة والترويسة (مفعّلة)" else "⚙ إعدادات الصفحة والترويسة"
+        btnPageSetup.text = if (isActive) "⚙ إعدادات الصفحة (مفعّلة)" else "⚙ إعدادات الصفحة"
     }
 
     private fun updateFilterSpinnerOptions(sheetName: String) {
@@ -424,10 +437,6 @@ class MainActivity : AppCompatActivity() {
         btnPageSetup.setOnClickListener {
             PageSetupManager.showPageSetupDialog(
                 context = this,
-                onPickLogoRequested = { callback ->
-                    onLogoPickedCallback = callback
-                    logoPickerLauncher.launch("image/*")
-                },
                 onSaved = {
                     updatePageSetupButtonAppearance()
                 }
@@ -569,7 +578,6 @@ class MainActivity : AppCompatActivity() {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()
     }
 
-    // إظهار الحقول المطابقة لعناوين الجدول المستورد فقط وإخفاء أي حقول فارغة غير مستخدمة
     private fun updateLabelsForSheet(sheetName: String) {
         val headers = SheetConfig.sheets[sheetName] ?: listOf("م")
 
@@ -834,7 +842,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // نافذة إجبارية لإدخال عنوان الجدول قبل التصدير (Excel / Word / CSV / PDF)
     private fun promptForTableTitle(dialogTitle: String, onTitleConfirmed: (String) -> Unit) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -918,7 +925,6 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    // نافذة إدارة الجدول والأعمدة المستوردة (Excel & Word & CSV)
     private fun showImportDialog() {
         val options = arrayOf(
             "استيراد Excel (دمج مع البيانات الحالية)",
