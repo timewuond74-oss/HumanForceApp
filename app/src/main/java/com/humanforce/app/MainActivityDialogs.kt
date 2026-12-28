@@ -590,17 +590,38 @@ internal fun MainActivity.showBatchRenameColumnsDialog(headers: List<String>, ch
 }
 
 internal fun MainActivity.confirmClearEntireSheetDialog() {
-    val dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "حذف بيانات الجدول بالكامل", "كشف [$currentSheet]", isDanger = true))
-        .setMessage("هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [$currentSheet]؟")
-        .setPositiveButton("نعم، احذف الجدول") { _, _ ->
+    val wrapper = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+    val msgTv = TextView(this).apply {
+        text = "هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [$currentSheet] نهائياً؟"
+        textSize = 15f
+        setTextColor(Color.parseColor("#1E293B"))
+        setPadding(dpPx(18), dpPx(16), dpPx(18), dpPx(16))
+        gravity = Gravity.START
+    }
+    wrapper.addView(msgTv)
+
+    lateinit var dialog: AlertDialog
+    val actionBar = buildDialogActionBar(
+        positiveLabel = "نعم، احذف الجدول",
+        isDanger = true,
+        onPositive = {
             dbHelper.clearSheetRecords(currentSheet)
             SheetConfig.resetSheetHeaders(this, currentSheet)
             bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
             onColumnsStructureUpdated()
+            dialog.dismiss()
             Toast.makeText(this, "تم حذف بيانات وعناوين كشف [$currentSheet]", Toast.LENGTH_SHORT).show()
-        }
-        .setNegativeButton("إلغاء", null)
+        },
+        onNegative = { dialog.dismiss() }
+    )
+    wrapper.addView(actionBar)
+
+    dialog = AlertDialog.Builder(this)
+        .setCustomTitle(DialogStyler.createHeaderView(this, "حذف بيانات الجدول بالكامل", "كشف [$currentSheet]", isDanger = true))
+        .setView(wrapper)
         .create()
     DialogStyler.showStyled(this, dialog, isDanger = true)
 }
