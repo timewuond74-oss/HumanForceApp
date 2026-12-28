@@ -156,15 +156,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        try {
+            setContentView(R.layout.activity_main)
 
-        SheetConfig.loadSavedHeaders(this)
-        dbHelper = DatabaseHelper(this)
-        initViews()
-        setupSpinners()
-        setupListeners()
-        requestFullStorageAccessIfNeeded()
-        switchSheet(currentSheet)
+            SheetConfig.loadSavedHeaders(this)
+            dbHelper = DatabaseHelper(this)
+            initViews()
+            setupSpinners()
+            setupListeners()
+            requestFullStorageAccessIfNeeded()
+            switchSheet(currentSheet)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(this, "خطأ في تشغيل الشاشة: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     override fun onPause() {
@@ -373,69 +378,68 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun rearrangeSheetSpinnerWithExternalIcon() {
-        val oldSpinnerParent = comboBox1.parent as? ViewGroup ?: return
-        val targetHost: ViewGroup = if (oldSpinnerParent !is LinearLayout || oldSpinnerParent.orientation != LinearLayout.HORIZONTAL) {
-            (oldSpinnerParent.parent as? ViewGroup) ?: oldSpinnerParent
-        } else {
-            oldSpinnerParent
-        }
+        try {
+            val oldSpinnerParent = comboBox1.parent as? ViewGroup ?: return
+            val iconParent = ivSheetIcon.parent as? ViewGroup
 
-        val insertIndex = if (targetHost == oldSpinnerParent) {
-            targetHost.indexOfChild(comboBox1)
-        } else {
-            targetHost.indexOfChild(oldSpinnerParent)
-        }
+            // إزالة الأيقونة من حاويتها القديمة بأمان ووضعها في صف جديد بجانب القائمة
+            iconParent?.removeView(ivSheetIcon)
 
-        (comboBox1.parent as? ViewGroup)?.removeView(comboBox1)
-        (ivSheetIcon.parent as? ViewGroup)?.removeView(ivSheetIcon)
-
-        if (targetHost != oldSpinnerParent && oldSpinnerParent.childCount == 0) {
-            targetHost.removeView(oldSpinnerParent)
-        }
-
-        val newRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dpPx(4)
-                bottomMargin = dpPx(6)
+            // تقصير عرض القائمة المنسدلة بنسبة 15% داخل حاويتها الحالية بدون حذف الحاويات الأصلية
+            oldSpinnerParent.post {
+                val totalW = oldSpinnerParent.width
+                if (totalW > 0) {
+                    val targetSpinnerW = (totalW * 0.80f).toInt()
+                    val lp = comboBox1.layoutParams
+                    if (lp != null) {
+                        lp.width = targetSpinnerW
+                        comboBox1.layoutParams = lp
+                    }
+                    comboBox1.dropDownWidth = targetSpinnerW
+                }
             }
-        }
 
-        comboBox1.layoutParams = LinearLayout.LayoutParams(0, dpPx(44), 0.85f).apply {
-            marginEnd = dpPx(10)
-        }
-        comboBox1.background = GradientDrawable().apply {
-            cornerRadius = dpPx(12).toFloat()
-            setColor(Color.parseColor("#0284C7"))
-            setStroke(dpPx(1), Color.parseColor("#7DD3FC"))
-        }
-
-        val iconContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
+            comboBox1.background = GradientDrawable().apply {
                 cornerRadius = dpPx(12).toFloat()
-                setColor(Color.parseColor("#E0F2FE"))
-                setStroke(dpPx(1), Color.parseColor("#0284C7"))
+                setColor(Color.parseColor("#0284C7"))
+                setStroke(dpPx(1), Color.parseColor("#7DD3FC"))
             }
-            layoutParams = LinearLayout.LayoutParams(dpPx(44), dpPx(44))
-        }
-        ivSheetIcon.layoutParams = LinearLayout.LayoutParams(dpPx(28), dpPx(28))
-        ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
-        iconContainer.addView(ivSheetIcon)
 
-        newRow.addView(comboBox1)
-        newRow.addView(iconContainer)
-        targetHost.addView(newRow, insertIndex.coerceAtLeast(0))
-
-        comboBox1.post {
-            if (comboBox1.width > 0) {
-                comboBox1.dropDownWidth = comboBox1.width
+            if (oldSpinnerParent is LinearLayout && oldSpinnerParent.orientation == LinearLayout.HORIZONTAL) {
+                oldSpinnerParent.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                oldSpinnerParent.gravity = Gravity.CENTER_VERTICAL
+                val iconContainer = LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        cornerRadius = dpPx(12).toFloat()
+                        setColor(Color.parseColor("#E0F2FE"))
+                        setStroke(dpPx(1), Color.parseColor("#0284C7"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dpPx(42), dpPx(42)).apply {
+                        marginStart = dpPx(8)
+                    }
+                }
+                ivSheetIcon.layoutParams = LinearLayout.LayoutParams(dpPx(26), dpPx(26))
+                ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
+                iconContainer.addView(ivSheetIcon)
+                oldSpinnerParent.addView(iconContainer)
+            } else {
+                // في حال كانت الحاوية FrameLayout أو ConstraintLayout، نضع الأيقونة في أقصى اليسار خارج إطار الزر
+                val lp = android.widget.FrameLayout.LayoutParams(dpPx(40), dpPx(40)).apply {
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    marginEnd = dpPx(4)
+                }
+                ivSheetIcon.background = GradientDrawable().apply {
+                    cornerRadius = dpPx(10).toFloat()
+                    setColor(Color.parseColor("#E0F2FE"))
+                    setStroke(dpPx(1), Color.parseColor("#0284C7"))
+                }
+                ivSheetIcon.setPadding(dpPx(6), dpPx(6), dpPx(6), dpPx(6))
+                ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
+                oldSpinnerParent.addView(ivSheetIcon, lp)
             }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
