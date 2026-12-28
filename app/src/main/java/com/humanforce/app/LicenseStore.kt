@@ -91,7 +91,7 @@ class LicenseStore(private val context: Context) {
             }
         }
         val start = prefs.getLong("trial_started", now)
-        val expiry = start + 15L * dayMs
+        val expiry = start + 7L * dayMs
         if (now < expiry) {
             scheduleReminders(expiry)
             return Status(
