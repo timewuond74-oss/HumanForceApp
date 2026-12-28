@@ -11,8 +11,10 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -122,20 +124,21 @@ object DialogStyler {
         )
         for ((which, bgHex, textColor) in buttonSpecs) {
             dialog.getButton(which)?.apply {
+                visibility = View.VISIBLE
                 setTextColor(textColor)
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 isAllCaps = false
-                setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8))
+                setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(context, 10).toFloat()
                     setColor(Color.parseColor(bgHex))
                 }
                 (layoutParams as? LinearLayout.LayoutParams)?.apply {
-                    marginStart = dp(context, 6)
-                    marginEnd = dp(context, 6)
-                    topMargin = dp(context, 6)
-                    bottomMargin = dp(context, 6)
+                    marginStart = dp(context, 4)
+                    marginEnd = dp(context, 4)
+                    topMargin = dp(context, 4)
+                    bottomMargin = dp(context, 4)
                 }
             }
         }
@@ -332,15 +335,27 @@ object PageSetupManager {
         val current = loadConfig(context)
         fun dp(v: Int): Int = DialogStyler.dp(context, v)
 
+        val outerContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
+        }
+
+        val maxScrollHeight = (context.resources.displayMetrics.heightPixels * 0.56f).toInt()
         val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                maxScrollHeight
+            )
             setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(16))
+            setPadding(dp(16), dp(14), dp(16), dp(12))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         scroll.addView(root)
+        outerContainer.addView(scroll)
 
         val masterCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -536,30 +551,78 @@ object PageSetupManager {
         updateEnabledState(masterSwitch.isChecked)
         masterSwitch.setOnCheckedChangeListener { _, isChecked -> updateEnabledState(isChecked) }
 
+        val actionsBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(10), dp(16), dp(14))
+            setBackgroundColor(Color.parseColor("#F1F5F9"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val btnSave = Button(context).apply {
+            text = "حفظ الإعدادات"
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#0284C7"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.3f).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val btnCancel = Button(context).apply {
+            text = "إلغاء"
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#1E293B"))
+            isAllCaps = false
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#E2E8F0"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 0.7f)
+        }
+
+        actionsBar.addView(btnSave)
+        actionsBar.addView(btnCancel)
+        outerContainer.addView(actionsBar)
+
         val dialog = AlertDialog.Builder(context)
             .setCustomTitle(DialogStyler.createHeader(context, "⚙ إعدادات الصفحة والخطوط", "تخصيص الاتجاه، الخطوط العربية، ومعاينة التنسيق قبل التصدير"))
-            .setView(scroll)
-            .setPositiveButton("حفظ الإعدادات") { _, _ ->
-                val updated = PageSetupConfig(
-                    isEnabled = masterSwitch.isChecked,
-                    isLandscape = rbLandscape.isChecked,
-                    titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" },
-                    tableFontName = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" },
-                    footerText = etFooter.text.toString().trimEnd(),
-                    footerFontName = fontKeys.getOrElse(spFooterFont.selectedItemPosition) { "DEFAULT" },
-                    footerTextSize = 10f,
-                    footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" }
-                )
-                saveConfig(context, updated)
-                Toast.makeText(
-                    context,
-                    if (updated.isEnabled) "تم تفعيل وحفظ إعدادات الصفحة" else "تم حفظ الإعدادات (معطّلة حالياً)",
-                    Toast.LENGTH_SHORT
-                ).show()
-                onSaved?.invoke(updated)
-            }
-            .setNegativeButton("إلغاء", null)
+            .setView(outerContainer)
             .create()
+
+        btnSave.setOnClickListener {
+            val updated = PageSetupConfig(
+                isEnabled = masterSwitch.isChecked,
+                isLandscape = rbLandscape.isChecked,
+                titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" },
+                tableFontName = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" },
+                footerText = etFooter.text.toString().trimEnd(),
+                footerFontName = fontKeys.getOrElse(spFooterFont.selectedItemPosition) { "DEFAULT" },
+                footerTextSize = 10f,
+                footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" }
+            )
+            saveConfig(context, updated)
+            Toast.makeText(
+                context,
+                if (updated.isEnabled) "تم تفعيل وحفظ إعدادات الصفحة" else "تم حفظ الإعدادات (معطّلة حالياً)",
+                Toast.LENGTH_SHORT
+            ).show()
+            dialog.dismiss()
+            onSaved?.invoke(updated)
+        }
+
+        btnCancel.setOnClickListener {
+            dialog.dismiss()
+        }
 
         DialogStyler.showStyled(context, dialog)
     }

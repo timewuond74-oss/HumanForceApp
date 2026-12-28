@@ -81,7 +81,6 @@ class MainActivity : AppCompatActivity() {
     private var selectedRecord: ForceRecord? = null
     private var isGlobalSearchMode: Boolean = false
 
-    // 0 = Excel (.xlsx), 2 = Word (.docx)
     private var importFileType: Int = 0
     private var importReplaceExisting: Boolean = false
     private var pendingExportAction: (() -> Unit)? = null
@@ -359,7 +358,58 @@ class MainActivity : AppCompatActivity() {
         labelBoxes = baseLabels.toMutableList()
         inputBoxes = baseInputs.toMutableList()
 
+        customizeDropdownsAndSpinners()
         setupDedicatedPageSetupBar()
+    }
+
+    private fun customizeDropdownsAndSpinners() {
+        // تقصير طول زر القائمة المنسدلة لقوائم التطبيق بنسبة 15% ووضع الأيقونة بجانبه
+        comboBox1.post {
+            val currentWidth = comboBox1.width
+            if (currentWidth > 0) {
+                val reducedWidth = (currentWidth * 0.85f).toInt()
+                val lp = comboBox1.layoutParams
+                if (lp is LinearLayout.LayoutParams) {
+                    lp.weight = 0f
+                }
+                lp.width = reducedWidth
+                comboBox1.layoutParams = lp
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                    comboBox1.dropDownWidth = reducedWidth
+                }
+            }
+        }
+
+        val comboParent = comboBox1.parent as? ViewGroup
+        val iconParent = ivSheetIcon.parent as? ViewGroup
+        if (comboParent != null && iconParent != null && comboParent != iconParent) {
+            iconParent.removeView(ivSheetIcon)
+            val comboIndex = comboParent.indexOfChild(comboBox1)
+            val iconLp = LinearLayout.LayoutParams(dpToPx(34), dpToPx(34)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginStart = dpToPx(8)
+                marginEnd = dpToPx(4)
+            }
+            comboParent.addView(ivSheetIcon, comboIndex + 1, iconLp)
+        }
+
+        // تعديل شكل أزرار الفرز (م - الترتيب) لتكون مقوسة كباقي الأزرار وتقصير طول قوائمها المنسدلة
+        val roundedSpinnerBg = GradientDrawable().apply {
+            cornerRadius = dpToPx(12).toFloat()
+            setColor(Color.parseColor("#0284C7"))
+            setStroke(dpToPx(1), Color.parseColor("#7DD3FC"))
+        }
+
+        listOf(spinnerFilterCol, spinnerSortOrder).forEach { spinner ->
+            spinner.background = roundedSpinnerBg.constantState?.newDrawable()?.mutate() ?: roundedSpinnerBg
+            spinner.setPadding(dpToPx(10), dpToPx(4), dpToPx(10), dpToPx(4))
+            spinner.post {
+                val btnWidth = spinner.width
+                if (btnWidth > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                    spinner.dropDownWidth = btnWidth
+                }
+            }
+        }
     }
 
     private fun setupDedicatedPageSetupBar() {
@@ -408,6 +458,11 @@ class MainActivity : AppCompatActivity() {
         val filterAdapter = ArrayAdapter(this, R.layout.spinner_sort_item_white_bold, headers)
         filterAdapter.setDropDownViewResource(R.layout.spinner_dropdown_sort_light)
         spinnerFilterCol.adapter = filterAdapter
+        spinnerFilterCol.post {
+            if (spinnerFilterCol.width > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                spinnerFilterCol.dropDownWidth = spinnerFilterCol.width
+            }
+        }
     }
 
     private fun setupSpinners() {
@@ -895,7 +950,6 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    // نافذة اختيار نطاق التصدير: كامل الجدول أو اختيار أسماء محددة
     private fun chooseRecordsForExport(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
         val options = arrayOf(
             "تصدير جميع السجلات المعروضة (${displayedRecords.size} سجل)",
@@ -1152,7 +1206,7 @@ class MainActivity : AppCompatActivity() {
                     6 -> confirmClearEntireSheet()
                 }
             }
-            .setNegativeButton("إغاء", null)
+            .setNegativeButton("إلغاء", null)
             .create()
         DialogStyler.showStyled(this, dialog)
     }
@@ -1198,7 +1252,6 @@ class MainActivity : AppCompatActivity() {
         DialogStyler.showStyled(this, dialog, isDestructive = true)
     }
 
-    // تحديد عدة أعمدة لمسح محتواها وتغيير عناوينها دفعة واحدة
     private fun showResetAndRenameMultipleColumnsDialog() {
         val headers = SheetConfig.sheets[currentSheet] ?: return
         if (headers.size <= 1) {
