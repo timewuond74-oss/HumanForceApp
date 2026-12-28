@@ -6,10 +6,15 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -74,7 +79,7 @@ class LoginActivity : AppCompatActivity() {
             tvLicenseBanner.text = "الفترة التجريبية المجانية — متبقي ${status.daysRemaining} يوماً"
         } else if (status.daysRemaining <= 15) {
             tvLicenseBanner.visibility = View.VISIBLE
-            tvLicenseBanner.setTextColor(android.graphics.Color.parseColor("#B31807"))
+            tvLicenseBanner.setTextColor(Color.parseColor("#B31807"))
             tvLicenseBanner.text = "تنبيه: ستنتهي فترة الاستخدام المدفوعة خلال ${status.daysRemaining} يوماً"
         } else {
             tvLicenseBanner.visibility = View.GONE
@@ -144,21 +149,47 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun showChangeCredentialsDialog(prefs: android.content.SharedPreferences) {
+        fun dp(v: Int): Int = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
+        ).toInt()
+
+        fun styledInput(hintText: String, isPassword: Boolean = false): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                gravity = Gravity.CENTER
+                textSize = 14.5f
+                if (isPassword) {
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            }
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 20, 40, 10)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(16), dp(18), dp(6))
         }
-        val oldPassEt = EditText(this).apply { hint = "كلمة المرور الحالية" }
-        val newUserEt = EditText(this).apply { hint = "اسم المستخدم الجديد" }
-        val newPassEt = EditText(this).apply { hint = "كلمة المرور الجديدة" }
+        val oldPassEt = styledInput("كلمة المرور الحالية", isPassword = true)
+        val newUserEt = styledInput("اسم المستخدم الجديد")
+        val newPassEt = styledInput("كلمة المرور الجديدة", isPassword = true)
         layout.addView(oldPassEt)
         layout.addView(newUserEt)
         layout.addView(newPassEt)
 
-        AlertDialog.Builder(this)
-            .setTitle("تغيير بيانات الدخول")
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(DialogStyler.createHeaderView(this, "تغيير بيانات الدخول", "تحديث اسم المستخدم وكلمة المرور"))
             .setView(layout)
-            .setPositiveButton("حفظ") { _, _ ->
+            .setPositiveButton("حفظ التغييرات") { _, _ ->
                 val currentPass = prefs.getString("password", "1234")
                 val newUser = newUserEt.text.toString().trim()
                 val newPass = newPassEt.text.toString().trim()
@@ -172,6 +203,8 @@ class LoginActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("إلغاء", null)
-            .show()
+            .create()
+
+        DialogStyler.showStyled(this, dialog)
     }
 }

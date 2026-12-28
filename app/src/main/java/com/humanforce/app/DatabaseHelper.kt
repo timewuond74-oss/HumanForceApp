@@ -6,10 +6,6 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStream
-import java.io.InputStreamReader
-import java.nio.charset.StandardCharsets
 
 class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
@@ -296,7 +292,7 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         for (i in 0 until maxCheck) {
             val row = rows[i]
             val nonEmpty = row.filter { it.isNotBlank() }
-            if (nonEmpty.size < 2) continue // تجاهل صف العنوان الرئيسي المدمج
+            if (nonEmpty.size < 2) continue
 
             val joined = nonEmpty.joinToString(" ")
             val hasKeyword = joined.contains("الرقم") ||
@@ -357,7 +353,6 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 db.delete(TABLE_RECORDS, "$COL_SHEET = ?", arrayOf(sheetName))
             }
 
-            // تجهيز قائمة الأرقام العسكرية الموجودة مسبقاً في الذاكرة لتسريع الاستيراد الكبير دون بطء أو تجميد
             val existingIds = HashSet<String>()
             if (!replaceExisting) {
                 val c = db.rawQuery("SELECT $COL_2 FROM $TABLE_RECORDS WHERE $COL_SHEET = ?", arrayOf(sheetName))
@@ -372,7 +367,6 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
                 val rawRow = rows[index]
                 if (rawRow.all { it.isBlank() }) continue
 
-                // توحيد الصف ليبدأ دائماً بالمسلسل في الفهرس 0
                 val normalizedRow = if (startsWithSerial) {
                     rawRow
                 } else {
@@ -427,24 +421,6 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
         return Pair(added, skipped)
     }
 
-    fun importSheetFromCsv(sheetName: String, inputStream: InputStream, replaceExisting: Boolean = false): Pair<Int, Int> {
-        val rows = mutableListOf<List<String>>()
-        BufferedReader(InputStreamReader(inputStream, StandardCharsets.UTF_8)).use { reader ->
-            var line: String?
-            var first = true
-            while (reader.readLine().also { line = it } != null) {
-                var clean = line!!.trim()
-                if (clean.isEmpty()) continue
-                if (first) {
-                    clean = clean.removePrefix("﻿")
-                    first = false
-                }
-                rows.add(parseCsvLine(clean))
-            }
-        }
-        return importRows(sheetName, rows, replaceExisting)
-    }
-
     private fun cursorToRecord(cursor: Cursor): ForceRecord {
         val extraIdx = cursor.getColumnIndex(COL_EXTRA)
         val extraStr = if (extraIdx >= 0) cursor.getString(extraIdx) else ""
@@ -462,35 +438,5 @@ class DatabaseHelper(private val appContext: Context) : SQLiteOpenHelper(appCont
             col9 = cursor.getString(cursor.getColumnIndexOrThrow(COL_9)) ?: "",
             extraCols = ForceRecord.parseExtraCols(extraStr)
         )
-    }
-
-    private fun parseCsvLine(line: String): List<String> {
-        val result = mutableListOf<String>()
-        val current = StringBuilder()
-        var inQuotes = false
-        var i = 0
-        while (i < line.length) {
-            val c = line[i]
-            if (inQuotes) {
-                if (c == '"') {
-                    if (i + 1 < line.length && line[i + 1] == '"') {
-                        current.append('"')
-                        i++
-                    } else inQuotes = false
-                } else current.append(c)
-            } else {
-                when (c) {
-                    '"' -> inQuotes = true
-                    ',' -> {
-                        result.add(current.toString())
-                        current.clear()
-                    }
-                    else -> current.append(c)
-                }
-            }
-            i++
-        }
-        result.add(current.toString())
-        return result
     }
 }

@@ -114,28 +114,6 @@ object FileExportManager {
         return HeaderLayout(true, topTitles, subTitles, spans)
     }
 
-    fun exportToCsv(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
-        val headers = SheetConfig.sheets[sheetName] ?: return ""
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        val safeTitle = sanitizeFileName(customTitle)
-        val fileName = "${safeTitle}_$stamp.csv"
-        val (os, savedPath) = openExportStream(context, "Csv", fileName, "text/csv")
-        os.use { out ->
-            out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-            val writer = OutputStreamWriter(BufferedOutputStream(out), StandardCharsets.UTF_8)
-            writer.write(escapeCsv(customTitle) + "\n")
-            writer.write(headers.joinToString(",") { escapeCsv(it) } + "\n")
-            for ((idx, r) in records.withIndex()) {
-                val row = headers.indices.map { colIdx ->
-                    if (colIdx == 0) (idx + 1).toString() else r.getColumnValue(colIdx)
-                }
-                writer.write(row.joinToString(",") { escapeCsv(it) } + "\n")
-            }
-            writer.flush()
-        }
-        return savedPath
-    }
-
     fun exportToExcelXlsx(context: Context, sheetName: String, customTitle: String, records: List<ForceRecord>): String {
         val headers = SheetConfig.sheets[sheetName] ?: return ""
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -197,13 +175,11 @@ object FileExportManager {
         return FloatArray(colCount) { (rawScores[it] / sumScores) * totalAvailableWidth }
     }
 
-    // عند تعطيل إعدادات الصفحة تُستخدم القيم الافتراضية
     private fun activeSetup(context: Context): PageSetupConfig {
         val c = PageSetupManager.loadConfig(context)
         return if (c.isEnabled) c else PageSetupConfig()
     }
 
-    // الحفاظ على أسطر التذييل (حتى 6 أسطر) بدون تغيير المسافات البادئة
     private fun footerTextLines(text: String): List<String> =
         text.lines().map { it.trimEnd() }.filter { it.isNotBlank() }.take(6)
 
@@ -284,7 +260,6 @@ object FileExportManager {
             color = setup.getFooterColorInt()
             textSize = setup.footerTextSize
             typeface = setup.getFooterTypeface(context)
-            // محاذاة يمينية موحدة البادئة (RTL) بحيث تبدأ جميع أسطر التذييل من نفس الخط العمودي
             textAlign = Paint.Align.RIGHT
         }
         val pageNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -401,7 +376,6 @@ object FileExportManager {
                 y += rowH
             }
 
-            // تذييل يسار الصفحة الأخيرة: جميع الأسطر متعامدة ومتساوية البادئة على خط عمودي واحد
             if (p == pages.lastIndex && footerLines.isNotEmpty()) {
                 val maxBlockW = tableWidth * 0.45f
                 val longestW = footerLines.maxOf { footerPaint.measureText(it) }.coerceAtMost(maxBlockW)
@@ -413,7 +387,6 @@ object FileExportManager {
                 }
             }
 
-            // ترقيم الصفحات في منتصف الذيل
             canvas.drawText("${p + 1} / ${pages.size}", pageWidth / 2f, pageHeight - 10f, pageNumPaint)
             pdfDoc.finishPage(page)
         }
@@ -920,7 +893,6 @@ object FileExportManager {
   <Relationship Id="rId2" Type="$relNs/footer" Target="footer1.xml"/>
 </Relationships>""")
 
-            // رقم الصفحة التلقائي في منتصف الذيل
             addEntry("word/footer1.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:ftr $ns>" +
                 "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:fldSimple w:instr=\"PAGE\"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>")
 
@@ -1004,7 +976,6 @@ object FileExportManager {
 
             docSb.append("</w:tbl>")
 
-            // جدول بلا حدود في يسار الصفحة، مع محاذاة يمينية موحدة البادئة (start) لأسطر التذييل
             val footerLines = footerTextLines(setup.footerText)
             if (footerLines.isNotEmpty()) {
                 docSb.append("<w:p/><w:tbl><w:tblPr><w:tblW w:w=\"5200\" w:type=\"dxa\"/><w:jc w:val=\"left\"/></w:tblPr>")
@@ -1210,7 +1181,6 @@ object FileExportManager {
                 writer.write("</row>\n")
             }
 
-            // تذييل يسار نهاية الجدول مع محاذاة متساوية البادئة
             var firstFooterCol = colCount - 1
             var footerWidth = colWidths[firstFooterCol]
             while (firstFooterCol > 0 && footerWidth < 35f) footerWidth += colWidths[--firstFooterCol]
@@ -1239,11 +1209,6 @@ object FileExportManager {
         }
         os.write(baos.toByteArray())
         os.flush()
-    }
-
-    private fun escapeCsv(v: String): String {
-        val c = v.replace("\r", " ").replace("\n", " ")
-        return if (c.contains(",") || c.contains("\"")) "\"${c.replace("\"", "\"\"")}\"" else c
     }
 
     private fun escapeXml(v: String): String {
