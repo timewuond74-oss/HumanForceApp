@@ -11,7 +11,6 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -29,6 +28,10 @@ object DialogStyler {
     fun dp(context: Context, v: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics
     ).toInt()
+
+    fun createHeaderView(context: Context, title: String, subtitle: String? = null, isDanger: Boolean = false): LinearLayout {
+        return createHeader(context, title, subtitle, isDanger)
+    }
 
     fun createHeader(context: Context, title: String, subtitle: String? = null, isDanger: Boolean = false): LinearLayout {
         val header = LinearLayout(context).apply {
@@ -98,6 +101,10 @@ object DialogStyler {
         return spinner
     }
 
+    fun styleDialog(context: Context, dialog: AlertDialog, isDanger: Boolean = false, isDestructive: Boolean = false) {
+        applyStyle(context, dialog, isDanger || isDestructive)
+    }
+
     fun applyStyle(context: Context, dialog: AlertDialog, isDanger: Boolean = false) {
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -140,9 +147,14 @@ object DialogStyler {
         }
     }
 
-    fun showStyled(context: Context, dialog: AlertDialog, isDanger: Boolean = false): AlertDialog {
+    fun showStyled(
+        context: Context,
+        dialog: AlertDialog,
+        isDanger: Boolean = false,
+        isDestructive: Boolean = false
+    ): AlertDialog {
         dialog.show()
-        applyStyle(context, dialog, isDanger)
+        applyStyle(context, dialog, isDanger || isDestructive)
         return dialog
     }
 }
