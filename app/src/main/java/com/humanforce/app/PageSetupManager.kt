@@ -122,24 +122,36 @@ object DialogStyler {
             Triple(DialogInterface.BUTTON_NEGATIVE, "#E2E8F0", Color.parseColor("#1E293B")),
             Triple(DialogInterface.BUTTON_NEUTRAL, "#FEF3C7", Color.parseColor("#92400E"))
         )
+        var buttonParent: ViewGroup? = null
         for ((which, bgHex, textColor) in buttonSpecs) {
             dialog.getButton(which)?.apply {
-                visibility = View.VISIBLE
+                if (buttonParent == null) buttonParent = parent as? ViewGroup
                 setTextColor(textColor)
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
                 setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(context, 10).toFloat()
                     setColor(Color.parseColor(bgHex))
                 }
                 (layoutParams as? LinearLayout.LayoutParams)?.apply {
-                    marginStart = dp(context, 4)
-                    marginEnd = dp(context, 4)
+                    width = LinearLayout.LayoutParams.WRAP_CONTENT
+                    weight = 0f
+                    marginStart = dp(context, 6)
+                    marginEnd = dp(context, 6)
                     topMargin = dp(context, 4)
                     bottomMargin = dp(context, 4)
                 }
+            }
+        }
+        buttonParent?.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 10))
+            if (this is LinearLayout) {
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
         }
         dialog.listView?.apply {
@@ -185,34 +197,50 @@ object AppFonts {
     private val files = mapOf(
         "AMIRI" to ("amiri" to "Amiri"),
         "TAJAWAL" to ("tajawal" to "Tajawal"),
+        "TAJAWAL_BOLD" to ("tajawal_heavy" to "Tajawal ExtraBold"),
         "ALMARAI" to ("almarai" to "Almarai"),
+        "ALMARAI_BOLD" to ("almarai_heavy" to "Almarai ExtraBold"),
         "SCHEHERAZADE" to ("scheherazade" to "Scheherazade New"),
         "CAIRO" to ("cairo" to "Cairo"),
+        "CAIRO_BOLD" to ("cairo_heavy" to "Cairo Black"),
         "NOTO_NASKH" to ("noto_naskh" to "Noto Naskh Arabic"),
         "NOTO_KUFI" to ("noto_kufi" to "Noto Kufi Arabic"),
+        "NOTO_KUFI_BOLD" to ("noto_kufi_heavy" to "Noto Kufi Arabic Bold"),
         "IBM_PLEX" to ("ibm_plex" to "IBM Plex Sans Arabic"),
+        "IBM_PLEX_BOLD" to ("ibm_plex_heavy" to "IBM Plex Sans Arabic Bold"),
         "READEX_PRO" to ("readex_pro" to "Readex Pro"),
+        "READEX_BOLD" to ("readex_pro_heavy" to "Readex Pro Bold"),
         "RUBIK" to ("rubik" to "Rubik"),
         "CHAKRA_PETCH" to ("chakra_petch" to "Chakra Petch"),
         "CHANGA" to ("changa" to "Changa"),
+        "CHANGA_BOLD" to ("changa_heavy" to "Changa ExtraBold"),
         "EL_MESSIRI" to ("el_messiri" to "El Messiri"),
+        "EL_MESSIRI_BOLD" to ("el_messiri_heavy" to "El Messiri Bold"),
         "LALEZAR" to ("lalezar" to "Lalezar"),
         "LEMONADA" to ("lemonada" to "Lemonada"),
         "MARKAZI" to ("markazi" to "Markazi Text"),
         "MADA" to ("mada" to "Mada"),
+        "MADA_BOLD" to ("mada_heavy" to "Mada Black"),
         "REEM_KUFI" to ("reem_kufi" to "Reem Kufi"),
         "AREF_RUQAA" to ("aref_ruqaa" to "Aref Ruqaa"),
         "HARMATTAN" to ("harmattan" to "Harmattan")
     )
 
+    private val heavyKeys = setOf(
+        "CAIRO_BOLD", "TAJAWAL_BOLD", "ALMARAI_BOLD", "CHANGA_BOLD",
+        "NOTO_KUFI_BOLD", "IBM_PLEX_BOLD", "READEX_BOLD", "EL_MESSIRI_BOLD",
+        "MADA_BOLD", "LALEZAR"
+    )
+
     fun resolve(context: Context, key: String, bold: Boolean): Typeface {
-        val style = if (bold) Typeface.BOLD else Typeface.NORMAL
+        val effectiveBold = bold || (key in heavyKeys)
+        val style = if (effectiveBold) Typeface.BOLD else Typeface.NORMAL
         files[key]?.let { (base, _) ->
-            val name = base + if (bold) "_bold" else "_regular"
+            val name = base + if (effectiveBold) "_bold" else "_regular"
             val id = context.resources.getIdentifier(name, "font", context.packageName)
-            if (id != 0) ResourcesCompat.getFont(context, id)?.let { return it }
+            if (id != 0) ResourcesCompat.getFont(context, id)?.let { return Typeface.create(it, style) }
             val fallbackId = context.resources.getIdentifier(base + "_regular", "font", context.packageName)
-            if (fallbackId != 0) ResourcesCompat.getFont(context, fallbackId)?.let { return it }
+            if (fallbackId != 0) ResourcesCompat.getFont(context, fallbackId)?.let { return Typeface.create(it, style) }
         }
         val family = when (key) {
             "SERIF" -> Typeface.SERIF
@@ -238,6 +266,16 @@ object PageSetupManager {
         "خط نسخ/رقعة (Serif)",
         "خط حديث (Sans-Serif)",
         "خط ثابت العرض (Monospace)",
+        "القاهرة عريض جداً (Cairo Black)",
+        "تجوال عريض (Tajawal ExtraBold)",
+        "المراعي عريض (Almarai ExtraBold)",
+        "تشانجا عريض (Changa ExtraBold)",
+        "نوتو كوفي عريض (Noto Kufi Bold)",
+        "آي بي إم عريض (IBM Plex Bold)",
+        "ريدكس برو عريض (Readex Pro Bold)",
+        "المسيري عريض (El Messiri Bold)",
+        "مدى عريض جداً (Mada Black)",
+        "لاليزار عريض (Lalezar Heavy)",
         "أميري (Amiri - نسخ أصيل)",
         "القاهرة (Cairo - عصري)",
         "تجوال (Tajawal - واضح)",
@@ -248,7 +286,7 @@ object PageSetupManager {
         "نوتو كوفي (Noto Kufi Arabic)",
         "آي بي إم عربي (IBM Plex Arabic)",
         "المسيري (El Messiri - هندسي)",
-        "تشانجا (Changa - عريض)",
+        "تشانجا (Changa)",
         "مدى (Mada - رسمي)",
         "مركزي (Markazi Text)",
         "ريم كوفي (Reem Kufi - زخرفي)",
@@ -263,6 +301,16 @@ object PageSetupManager {
         "SERIF",
         "SANS_SERIF",
         "MONOSPACE",
+        "CAIRO_BOLD",
+        "TAJAWAL_BOLD",
+        "ALMARAI_BOLD",
+        "CHANGA_BOLD",
+        "NOTO_KUFI_BOLD",
+        "IBM_PLEX_BOLD",
+        "READEX_BOLD",
+        "EL_MESSIRI_BOLD",
+        "MADA_BOLD",
+        "LALEZAR",
         "AMIRI",
         "CAIRO",
         "TAJAWAL",
