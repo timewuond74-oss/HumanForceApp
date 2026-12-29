@@ -373,7 +373,7 @@ class LoginActivity : AppCompatActivity() {
                         super.onAuthenticationError(errorCode, errString)
                         if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED &&
                             errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
-                            errorCode != BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON
+                            errorCode != 13
                         ) {
                             runOnUiThread {
                                 Toast.makeText(this@LoginActivity, errString ?: "تعذر التحقق بالبصمة", Toast.LENGTH_SHORT).show()
