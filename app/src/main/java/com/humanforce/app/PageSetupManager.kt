@@ -551,16 +551,22 @@ object PageSetupManager {
         }
 
         detailsContainer.addView(createSectionTitle("5. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
+        val footerHintText = StringBuilder()
+            .append("السطر الأول...").append('
+')
+            .append("السطر الثاني...").append('
+')
+            .append("السطر الثالث...").append('
+')
+            .append("السطر الرابع...").append('
+')
+            .append("السطر الخامس...").append('
+')
+            .append("السطر السادس...")
+            .toString()
+
         val etFooter = DialogStyler.styleInput(context, EditText(context).apply {
-            hint = listOf(
-                "السطر الأول...",
-                "السطر الثاني...",
-                "السطر الثالث...",
-                "السطر الرابع...",
-                "السطر الخامس...",
-                "السطر السادس..."
-            ).joinToString("
-")
+            hint = footerHintText
             setText(current.footerText)
             gravity = Gravity.TOP or Gravity.START
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
