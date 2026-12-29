@@ -552,12 +552,15 @@ object PageSetupManager {
 
         detailsContainer.addView(createSectionTitle("5. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
         val etFooter = DialogStyler.styleInput(context, EditText(context).apply {
-            hint = "السطر الأول...
-السطر الثاني...
-السطر الثالث...
-السطر الرابع...
-السطر الخامس...
-السطر السادس..."
+            hint = listOf(
+                "السطر الأول...",
+                "السطر الثاني...",
+                "السطر الثالث...",
+                "السطر الرابع...",
+                "السطر الخامس...",
+                "السطر السادس..."
+            ).joinToString("
+")
             setText(current.footerText)
             gravity = Gravity.TOP or Gravity.START
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
