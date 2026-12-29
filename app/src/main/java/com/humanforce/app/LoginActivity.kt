@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -174,10 +175,15 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(16), dp(18), dp(6))
+            setPadding(dp(18), dp(16), dp(18), dp(8))
         }
         val oldPassEt = styledInput("كلمة المرور الحالية", isPassword = true)
         val newUserEt = styledInput("اسم المستخدم الجديد")
@@ -185,24 +191,74 @@ class LoginActivity : AppCompatActivity() {
         layout.addView(oldPassEt)
         layout.addView(newUserEt)
         layout.addView(newPassEt)
+        wrapper.addView(layout)
 
-        val dialog = AlertDialog.Builder(this)
-            .setCustomTitle(DialogStyler.createHeaderView(this, "تغيير بيانات الدخول", "تحديث اسم المستخدم وكلمة المرور"))
-            .setView(layout)
-            .setPositiveButton("حفظ التغييرات") { _, _ ->
+        lateinit var dialog: AlertDialog
+
+        val actionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(12))
+            setBackgroundColor(Color.parseColor("#F1F5F9"))
+        }
+
+        val btnSave = Button(this).apply {
+            text = "حفظ التغييرات"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#0284C7"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
+                marginEnd = dp(8)
+            }
+            setOnClickListener {
                 val currentPass = prefs.getString("password", "1234")
                 val newUser = newUserEt.text.toString().trim()
                 val newPass = newPassEt.text.toString().trim()
                 if (oldPassEt.text.toString().trim() != currentPass) {
-                    Toast.makeText(this, "كلمة المرور الحالية غير صحيحة", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@LoginActivity, "كلمة المرور الحالية غير صحيحة", Toast.LENGTH_SHORT).show()
                 } else if (newUser.isEmpty() || newPass.isEmpty()) {
-                    Toast.makeText(this, "يرجى ملء جميع الحقول", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@LoginActivity, "يرجى ملء جميع الحقول", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString("username", newUser).putString("password", newPass).apply()
-                    Toast.makeText(this, "تم تحديث بيانات الدخول بنجاح", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@LoginActivity, "تم تحديث بيانات الدخول بنجاح", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
                 }
             }
-            .setNegativeButton("إلغاء", null)
+        }
+
+        val btnCancel = Button(this).apply {
+            text = "إلغاء"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#1E293B"))
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.parseColor("#E2E8F0"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
+            setOnClickListener { dialog.dismiss() }
+        }
+
+        actionBar.addView(btnSave)
+        actionBar.addView(btnCancel)
+        wrapper.addView(actionBar)
+
+        dialog = AlertDialog.Builder(this)
+            .setCustomTitle(DialogStyler.createHeaderView(this, "تغيير بيانات الدخول", "تحديث اسم المستخدم وكلمة المرور"))
+            .setView(wrapper)
             .create()
 
         DialogStyler.showStyled(this, dialog)
