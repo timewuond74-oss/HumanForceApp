@@ -11,7 +11,6 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -122,36 +121,23 @@ object DialogStyler {
             Triple(DialogInterface.BUTTON_NEGATIVE, "#E2E8F0", Color.parseColor("#1E293B")),
             Triple(DialogInterface.BUTTON_NEUTRAL, "#FEF3C7", Color.parseColor("#92400E"))
         )
-        var buttonParent: ViewGroup? = null
         for ((which, bgHex, textColor) in buttonSpecs) {
             dialog.getButton(which)?.apply {
-                if (buttonParent == null) buttonParent = parent as? ViewGroup
                 setTextColor(textColor)
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 isAllCaps = false
-                minWidth = 0
-                minimumWidth = 0
                 setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
                 background = GradientDrawable().apply {
                     cornerRadius = dp(context, 10).toFloat()
                     setColor(Color.parseColor(bgHex))
                 }
                 (layoutParams as? LinearLayout.LayoutParams)?.apply {
-                    width = LinearLayout.LayoutParams.WRAP_CONTENT
-                    weight = 0f
-                    marginStart = dp(context, 6)
-                    marginEnd = dp(context, 6)
+                    marginStart = dp(context, 4)
+                    marginEnd = dp(context, 4)
                     topMargin = dp(context, 4)
                     bottomMargin = dp(context, 4)
                 }
-            }
-        }
-        buttonParent?.apply {
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 10))
-            if (this is LinearLayout) {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
         }
         dialog.listView?.apply {
@@ -178,14 +164,18 @@ data class PageSetupConfig(
     val isEnabled: Boolean = false,
     val isLandscape: Boolean = true,
     val titleFontName: String = "DEFAULT",
+    val columnHeaderFontName: String = "DEFAULT",
     val tableFontName: String = "DEFAULT",
+    val isTableFontBold: Boolean = false,
     val footerText: String = "",
     val footerFontName: String = "DEFAULT",
     val footerTextSize: Float = 10f,
     val footerColorHex: String = "#475569"
 ) {
     fun getTitleTypeface(context: Context): Typeface = AppFonts.resolve(context, titleFontName, true)
-    fun getTableTypeface(context: Context, bold: Boolean = false): Typeface = AppFonts.resolve(context, tableFontName, bold)
+    fun getColumnHeaderTypeface(context: Context): Typeface = AppFonts.resolve(context, columnHeaderFontName, true)
+    fun getTableTypeface(context: Context, bold: Boolean = isTableFontBold): Typeface =
+        AppFonts.resolve(context, tableFontName, bold || isTableFontBold)
     fun getFooterTypeface(context: Context): Typeface = AppFonts.resolve(context, footerFontName, false)
 
     fun getFooterColorInt(): Int {
@@ -197,50 +187,38 @@ object AppFonts {
     private val files = mapOf(
         "AMIRI" to ("amiri" to "Amiri"),
         "TAJAWAL" to ("tajawal" to "Tajawal"),
-        "TAJAWAL_BOLD" to ("tajawal_heavy" to "Tajawal ExtraBold"),
         "ALMARAI" to ("almarai" to "Almarai"),
-        "ALMARAI_BOLD" to ("almarai_heavy" to "Almarai ExtraBold"),
         "SCHEHERAZADE" to ("scheherazade" to "Scheherazade New"),
         "CAIRO" to ("cairo" to "Cairo"),
-        "CAIRO_BOLD" to ("cairo_heavy" to "Cairo Black"),
         "NOTO_NASKH" to ("noto_naskh" to "Noto Naskh Arabic"),
         "NOTO_KUFI" to ("noto_kufi" to "Noto Kufi Arabic"),
-        "NOTO_KUFI_BOLD" to ("noto_kufi_heavy" to "Noto Kufi Arabic Bold"),
         "IBM_PLEX" to ("ibm_plex" to "IBM Plex Sans Arabic"),
-        "IBM_PLEX_BOLD" to ("ibm_plex_heavy" to "IBM Plex Sans Arabic Bold"),
         "READEX_PRO" to ("readex_pro" to "Readex Pro"),
-        "READEX_BOLD" to ("readex_pro_heavy" to "Readex Pro Bold"),
         "RUBIK" to ("rubik" to "Rubik"),
         "CHAKRA_PETCH" to ("chakra_petch" to "Chakra Petch"),
         "CHANGA" to ("changa" to "Changa"),
-        "CHANGA_BOLD" to ("changa_heavy" to "Changa ExtraBold"),
         "EL_MESSIRI" to ("el_messiri" to "El Messiri"),
-        "EL_MESSIRI_BOLD" to ("el_messiri_heavy" to "El Messiri Bold"),
         "LALEZAR" to ("lalezar" to "Lalezar"),
         "LEMONADA" to ("lemonada" to "Lemonada"),
         "MARKAZI" to ("markazi" to "Markazi Text"),
         "MADA" to ("mada" to "Mada"),
-        "MADA_BOLD" to ("mada_heavy" to "Mada Black"),
         "REEM_KUFI" to ("reem_kufi" to "Reem Kufi"),
         "AREF_RUQAA" to ("aref_ruqaa" to "Aref Ruqaa"),
         "HARMATTAN" to ("harmattan" to "Harmattan")
     )
 
-    private val heavyKeys = setOf(
-        "CAIRO_BOLD", "TAJAWAL_BOLD", "ALMARAI_BOLD", "CHANGA_BOLD",
-        "NOTO_KUFI_BOLD", "IBM_PLEX_BOLD", "READEX_BOLD", "EL_MESSIRI_BOLD",
-        "MADA_BOLD", "LALEZAR"
-    )
-
     fun resolve(context: Context, key: String, bold: Boolean): Typeface {
-        val effectiveBold = bold || (key in heavyKeys)
-        val style = if (effectiveBold) Typeface.BOLD else Typeface.NORMAL
+        val style = if (bold) Typeface.BOLD else Typeface.NORMAL
         files[key]?.let { (base, _) ->
-            val name = base + if (effectiveBold) "_bold" else "_regular"
+            val name = base + if (bold) "_bold" else "_regular"
             val id = context.resources.getIdentifier(name, "font", context.packageName)
-            if (id != 0) ResourcesCompat.getFont(context, id)?.let { return Typeface.create(it, style) }
+            if (id != 0) ResourcesCompat.getFont(context, id)?.let { font ->
+                return if (bold) Typeface.create(font, Typeface.BOLD) else font
+            }
             val fallbackId = context.resources.getIdentifier(base + "_regular", "font", context.packageName)
-            if (fallbackId != 0) ResourcesCompat.getFont(context, fallbackId)?.let { return Typeface.create(it, style) }
+            if (fallbackId != 0) ResourcesCompat.getFont(context, fallbackId)?.let { font ->
+                return if (bold) Typeface.create(font, Typeface.BOLD) else font
+            }
         }
         val family = when (key) {
             "SERIF" -> Typeface.SERIF
@@ -266,16 +244,6 @@ object PageSetupManager {
         "خط نسخ/رقعة (Serif)",
         "خط حديث (Sans-Serif)",
         "خط ثابت العرض (Monospace)",
-        "القاهرة عريض جداً (Cairo Black)",
-        "تجوال عريض (Tajawal ExtraBold)",
-        "المراعي عريض (Almarai ExtraBold)",
-        "تشانجا عريض (Changa ExtraBold)",
-        "نوتو كوفي عريض (Noto Kufi Bold)",
-        "آي بي إم عريض (IBM Plex Bold)",
-        "ريدكس برو عريض (Readex Pro Bold)",
-        "المسيري عريض (El Messiri Bold)",
-        "مدى عريض جداً (Mada Black)",
-        "لاليزار عريض (Lalezar Heavy)",
         "أميري (Amiri - نسخ أصيل)",
         "القاهرة (Cairo - عصري)",
         "تجوال (Tajawal - واضح)",
@@ -286,7 +254,7 @@ object PageSetupManager {
         "نوتو كوفي (Noto Kufi Arabic)",
         "آي بي إم عربي (IBM Plex Arabic)",
         "المسيري (El Messiri - هندسي)",
-        "تشانجا (Changa)",
+        "تشانجا (Changa - عريض)",
         "مدى (Mada - رسمي)",
         "مركزي (Markazi Text)",
         "ريم كوفي (Reem Kufi - زخرفي)",
@@ -301,16 +269,6 @@ object PageSetupManager {
         "SERIF",
         "SANS_SERIF",
         "MONOSPACE",
-        "CAIRO_BOLD",
-        "TAJAWAL_BOLD",
-        "ALMARAI_BOLD",
-        "CHANGA_BOLD",
-        "NOTO_KUFI_BOLD",
-        "IBM_PLEX_BOLD",
-        "READEX_BOLD",
-        "EL_MESSIRI_BOLD",
-        "MADA_BOLD",
-        "LALEZAR",
         "AMIRI",
         "CAIRO",
         "TAJAWAL",
@@ -350,11 +308,14 @@ object PageSetupManager {
 
     fun loadConfig(context: Context): PageSetupConfig {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedTableFont = prefs.getString("tableFontName", "DEFAULT") ?: "DEFAULT"
         return PageSetupConfig(
             isEnabled = prefs.getBoolean("isEnabled", false),
             isLandscape = prefs.getBoolean("isLandscape", true),
             titleFontName = prefs.getString("titleFontName", "DEFAULT") ?: "DEFAULT",
-            tableFontName = prefs.getString("tableFontName", "DEFAULT") ?: "DEFAULT",
+            columnHeaderFontName = prefs.getString("columnHeaderFontName", savedTableFont) ?: savedTableFont,
+            tableFontName = savedTableFont,
+            isTableFontBold = prefs.getBoolean("isTableFontBold", false),
             footerText = prefs.getString("footerText", "") ?: "",
             footerFontName = prefs.getString("footerFontName", "DEFAULT") ?: "DEFAULT",
             footerTextSize = prefs.getFloat("footerTextSize", 10f),
@@ -367,7 +328,9 @@ object PageSetupManager {
             putBoolean("isEnabled", config.isEnabled)
             putBoolean("isLandscape", config.isLandscape)
             putString("titleFontName", config.titleFontName)
+            putString("columnHeaderFontName", config.columnHeaderFontName)
             putString("tableFontName", config.tableFontName)
+            putBoolean("isTableFontBold", config.isTableFontBold)
             putString("footerText", config.footerText)
             putString("footerFontName", config.footerFontName)
             putFloat("footerTextSize", config.footerTextSize)
@@ -383,27 +346,27 @@ object PageSetupManager {
         val current = loadConfig(context)
         fun dp(v: Int): Int = DialogStyler.dp(context, v)
 
-        val outerContainer = LinearLayout(context).apply {
+        var isTableBoldState = current.isTableFontBold
+
+        val wrapper = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
 
-        val maxScrollHeight = (context.resources.displayMetrics.heightPixels * 0.56f).toInt()
         val scroll = ScrollView(context).apply {
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                maxScrollHeight
+                dp(360)
             )
-            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(12))
+            setPadding(dp(16), dp(14), dp(16), dp(16))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         scroll.addView(root)
-        outerContainer.addView(scroll)
+        wrapper.addView(scroll)
 
         val masterCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -508,26 +471,93 @@ object PageSetupManager {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        detailsContainer.addView(createSectionTitle("3. خط بيانات الجدول"))
-        val spTableFont = DialogStyler.styleSpinner(context, Spinner(context).apply {
+        detailsContainer.addView(createSectionTitle("3. خط عناوين أعمدة الجدول"))
+        val spColHeaderFont = DialogStyler.styleSpinner(context, Spinner(context).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontLabels)
-            setSelection(fontKeys.indexOf(current.tableFontName).coerceAtLeast(0))
+            setSelection(fontKeys.indexOf(current.columnHeaderFontName).coerceAtLeast(0))
         })
-        detailsContainer.addView(spTableFont)
-        val tvTablePreview = createPreviewBox("معاينة البيانات: 12345 | الاسم الكامل | الرتبة")
-        detailsContainer.addView(tvTablePreview)
+        detailsContainer.addView(spColHeaderFont)
+        val tvColHeaderPreview = createPreviewBox("معاينة عناوين الأعمدة: م | الرقم العسكري | الرتبة | الاسم")
+        detailsContainer.addView(tvColHeaderPreview)
 
-        spTableFont.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+        spColHeaderFont.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val key = fontKeys.getOrElse(position) { "DEFAULT" }
-                tvTablePreview.typeface = AppFonts.resolve(context, key, bold = false)
+                tvColHeaderPreview.typeface = AppFonts.resolve(context, key, bold = true)
             }
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        detailsContainer.addView(createSectionTitle("4. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
+        detailsContainer.addView(createSectionTitle("4. خط بيانات الجدول"))
+        val tableFontRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val spTableFont = DialogStyler.styleSpinner(context, Spinner(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, fontLabels)
+            setSelection(fontKeys.indexOf(current.tableFontName).coerceAtLeast(0))
+        })
+        val btnTableBold = Button(context).apply {
+            text = "B"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(42))
+        }
+        tableFontRow.addView(spTableFont)
+        tableFontRow.addView(btnTableBold)
+        detailsContainer.addView(tableFontRow)
+
+        val tvTablePreview = createPreviewBox("معاينة البيانات: 12345 | الاسم الكامل | الرتبة")
+        detailsContainer.addView(tvTablePreview)
+
+        fun refreshTableFontPreviewAndBoldButton() {
+            val key = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" }
+            tvTablePreview.typeface = AppFonts.resolve(context, key, bold = isTableBoldState)
+
+            btnTableBold.setTextColor(if (isTableBoldState) Color.WHITE else Color.parseColor("#0F172A"))
+            btnTableBold.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(if (isTableBoldState) Color.parseColor("#0284C7") else Color.parseColor("#E2E8F0"))
+                setStroke(dp(1), Color.parseColor(if (isTableBoldState) "#0369A1" else "#94A3B8"))
+            }
+        }
+        refreshTableFontPreviewAndBoldButton()
+
+        btnTableBold.setOnClickListener {
+            isTableBoldState = !isTableBoldState
+            refreshTableFontPreviewAndBoldButton()
+            Toast.makeText(
+                context,
+                if (isTableBoldState) "تم تفعيل الخط العريض (Bold) لبيانات الجدول" else "تم إلغاء الخط العريض (Bold)",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        spTableFont.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                refreshTableFontPreviewAndBoldButton()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        detailsContainer.addView(createSectionTitle("5. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
         val etFooter = DialogStyler.styleInput(context, EditText(context).apply {
-            hint = "السطر الأول...\nالسطر الثاني...\nالسطر الثالث...\nالسطر الرابع...\nالسطر الخامس...\nالسطر السادس..."
+            hint = "السطر الأول...
+السطر الثاني...
+السطر الثالث...
+السطر الرابع...
+السطر الخامس...
+السطر السادس..."
             setText(current.footerText)
             gravity = Gravity.TOP or Gravity.START
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -591,7 +621,9 @@ object PageSetupManager {
             rbLandscape.isEnabled = enabled
             rbPortrait.isEnabled = enabled
             spTitleFont.isEnabled = enabled
+            spColHeaderFont.isEnabled = enabled
             spTableFont.isEnabled = enabled
+            btnTableBold.isEnabled = enabled
             etFooter.isEnabled = enabled
             spFooterFont.isEnabled = enabled
             spFooterColor.isEnabled = enabled
@@ -599,78 +631,77 @@ object PageSetupManager {
         updateEnabledState(masterSwitch.isChecked)
         masterSwitch.setOnCheckedChangeListener { _, isChecked -> updateEnabledState(isChecked) }
 
-        val actionsBar = LinearLayout(context).apply {
+        lateinit var dialog: AlertDialog
+        val actionBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(16), dp(10), dp(16), dp(14))
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(12))
             setBackgroundColor(Color.parseColor("#F1F5F9"))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
         }
-
         val btnSave = Button(context).apply {
             text = "حفظ الإعدادات"
-            textSize = 14.5f
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(Color.parseColor("#0284C7"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.3f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
                 marginEnd = dp(8)
             }
+            setOnClickListener {
+                val updated = PageSetupConfig(
+                    isEnabled = masterSwitch.isChecked,
+                    isLandscape = rbLandscape.isChecked,
+                    titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" },
+                    columnHeaderFontName = fontKeys.getOrElse(spColHeaderFont.selectedItemPosition) { "DEFAULT" },
+                    tableFontName = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" },
+                    isTableFontBold = isTableBoldState,
+                    footerText = etFooter.text.toString().trimEnd(),
+                    footerFontName = fontKeys.getOrElse(spFooterFont.selectedItemPosition) { "DEFAULT" },
+                    footerTextSize = 10f,
+                    footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" }
+                )
+                saveConfig(context, updated)
+                Toast.makeText(
+                    context,
+                    if (updated.isEnabled) "تم تفعيل وحفظ إعدادات الصفحة" else "تم حفظ الإعدادات (معطّلة حالياً)",
+                    Toast.LENGTH_SHORT
+                ).show()
+                onSaved?.invoke(updated)
+                dialog.dismiss()
+            }
         }
-
         val btnCancel = Button(context).apply {
             text = "إلغاء"
-            textSize = 14.5f
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#1E293B"))
             isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
                 setColor(Color.parseColor("#E2E8F0"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 0.7f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
+            setOnClickListener { dialog.dismiss() }
         }
+        actionBar.addView(btnSave)
+        actionBar.addView(btnCancel)
+        wrapper.addView(actionBar)
 
-        actionsBar.addView(btnSave)
-        actionsBar.addView(btnCancel)
-        outerContainer.addView(actionsBar)
-
-        val dialog = AlertDialog.Builder(context)
+        dialog = AlertDialog.Builder(context)
             .setCustomTitle(DialogStyler.createHeader(context, "⚙ إعدادات الصفحة والخطوط", "تخصيص الاتجاه، الخطوط العربية، ومعاينة التنسيق قبل التصدير"))
-            .setView(outerContainer)
+            .setView(wrapper)
             .create()
-
-        btnSave.setOnClickListener {
-            val updated = PageSetupConfig(
-                isEnabled = masterSwitch.isChecked,
-                isLandscape = rbLandscape.isChecked,
-                titleFontName = fontKeys.getOrElse(spTitleFont.selectedItemPosition) { "DEFAULT" },
-                tableFontName = fontKeys.getOrElse(spTableFont.selectedItemPosition) { "DEFAULT" },
-                footerText = etFooter.text.toString().trimEnd(),
-                footerFontName = fontKeys.getOrElse(spFooterFont.selectedItemPosition) { "DEFAULT" },
-                footerTextSize = 10f,
-                footerColorHex = colorHexes.getOrElse(spFooterColor.selectedItemPosition) { "#475569" }
-            )
-            saveConfig(context, updated)
-            Toast.makeText(
-                context,
-                if (updated.isEnabled) "تم تفعيل وحفظ إعدادات الصفحة" else "تم حفظ الإعدادات (معطّلة حالياً)",
-                Toast.LENGTH_SHORT
-            ).show()
-            dialog.dismiss()
-            onSaved?.invoke(updated)
-        }
-
-        btnCancel.setOnClickListener {
-            dialog.dismiss()
-        }
 
         DialogStyler.showStyled(context, dialog)
     }

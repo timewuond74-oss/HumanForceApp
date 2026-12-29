@@ -227,13 +227,14 @@ object FileExportManager {
         val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 8.5f
-            typeface = setup.getTableTypeface(context, bold = true)
+            typeface = setup.getColumnHeaderTypeface(context)
             textAlign = Paint.Align.CENTER
         }
         val rowTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 8.0f
-            typeface = setup.getTableTypeface(context, bold = false)
+            typeface = setup.getTableTypeface(context, bold = setup.isTableFontBold)
+            isFakeBoldText = setup.isTableFontBold
             textAlign = Paint.Align.CENTER
         }
         val borderPaint = Paint().apply {
@@ -863,7 +864,9 @@ object FileExportManager {
         val layout = analyzeHeaders(headers)
         val baos = ByteArrayOutputStream()
         val setup = activeSetup(context)
+        val colHeaderFontOffice = AppFonts.officeName(setup.columnHeaderFontName)
         val tableFontOffice = AppFonts.officeName(setup.tableFontName)
+        val isDataBold = setup.isTableFontBold
         val ns = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" " +
             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
         val relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -923,9 +926,14 @@ object FileExportManager {
                     else -> ""
                 }
                 val shdTag = if (isHeader) "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"0EA5E9\"/>" else ""
-                val fontsTag = "<w:rFonts w:ascii=\"$tableFontOffice\" w:hAnsi=\"$tableFontOffice\" w:cs=\"$tableFontOffice\"/>"
-                val rPrTag = if (isHeader) "<w:rPr>$fontsTag<w:b/><w:bCs/><w:color w:val=\"FFFFFF\"/><w:rtl/></w:rPr>"
-                    else "<w:rPr>$fontsTag<w:color w:val=\"000000\"/><w:rtl/></w:rPr>"
+                val activeFont = if (isHeader) colHeaderFontOffice else tableFontOffice
+                val fontsTag = "<w:rFonts w:ascii=\"$activeFont\" w:hAnsi=\"$activeFont\" w:cs=\"$activeFont\"/>"
+                val rPrTag = if (isHeader) {
+                    "<w:rPr>$fontsTag<w:b/><w:bCs/><w:color w:val=\"FFFFFF\"/><w:rtl/></w:rPr>"
+                } else {
+                    val boldTag = if (isDataBold) "<w:b/><w:bCs/>" else ""
+                    "<w:rPr>$fontsTag$boldTag<w:color w:val=\"000000\"/><w:rtl/></w:rPr>"
+                }
                 return """<w:tc><w:tcPr>$spanTag$vMergeTag$shdTag<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:bidi/><w:jc w:val="center"/></w:pPr><w:r>$rPrTag<w:t>${escapeXml(text)}</w:t></w:r></w:p></w:tc>"""
             }
 
@@ -1012,7 +1020,9 @@ object FileExportManager {
         val lastColLetter = indexToColLetters(colCount - 1)
         val setup = activeSetup(context)
         val layout = analyzeHeaders(headers)
+        val colHeaderFontOffice = AppFonts.officeName(setup.columnHeaderFontName)
         val tableFontOffice = AppFonts.officeName(setup.tableFontName)
+        val dataBoldXml = if (setup.isTableFontBold) "<b/>" else ""
 
         val colWidths = FloatArray(colCount) { c ->
             if (c == 0) 7f else {
@@ -1063,8 +1073,8 @@ object FileExportManager {
             addEntry("xl/styles.xml", """<?xml version="1.0" encoding="UTF-8"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   <fonts count="4">
-    <font><sz val="11"/><color rgb="FF000000"/><name val="$tableFontOffice"/></font>
-    <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="$tableFontOffice"/></font>
+    <font>$dataBoldXml<sz val="11"/><color rgb="FF000000"/><name val="$tableFontOffice"/></font>
+    <font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="$colHeaderFontOffice"/></font>
     <font><b/><u/><sz val="15"/><color rgb="FF0F172A"/><name val="${AppFonts.officeName(setup.titleFontName)}"/></font>
     <font><sz val="${setup.footerTextSize}"/><color rgb="FF${hex6(setup.getFooterColorInt())}"/><name val="${AppFonts.officeName(setup.footerFontName)}"/></font>
   </fonts>
