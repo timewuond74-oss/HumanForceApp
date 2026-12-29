@@ -1,7 +1,7 @@
 package com.humanforce.app
 
 import android.app.AlertDialog
-import android.app.ProgressDialog
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,646 +22,675 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.ExecutorService
 
-internal fun MainActivity.dpPx(dp: Int): Int {
-    return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()
-}
+object MainActivityDialogs {
 
-internal fun MainActivity.roundedBox(fillHex: String = "#FFFFFF", strokeHex: String = "#CBD5E1", radiusDp: Int = 10): GradientDrawable {
-    return GradientDrawable().apply {
-        setColor(Color.parseColor(fillHex))
-        cornerRadius = dpPx(radiusDp).toFloat()
-        setStroke(dpPx(1), Color.parseColor(strokeHex))
+    private fun dpToPx(context: Context, dp: Int): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp.toFloat(),
+            context.resources.displayMetrics
+        ).toInt()
     }
-}
 
-internal fun MainActivity.buildDialogActionBar(
-    positiveLabel: String,
-    isDanger: Boolean = false,
-    onPositive: () -> Unit,
-    onNegative: () -> Unit
-): LinearLayout {
-    val bar = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-        gravity = Gravity.CENTER
-        setPadding(dpPx(14), dpPx(10), dpPx(14), dpPx(12))
-        setBackgroundColor(Color.parseColor("#F1F5F9"))
-    }
-    val btnPos = Button(this).apply {
-        text = positiveLabel
-        textSize = 14f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(Color.WHITE)
-        isAllCaps = false
-        minHeight = 0
-        minimumHeight = 0
-        setPadding(dpPx(14), dpPx(10), dpPx(14), dpPx(10))
-        background = roundedBox(if (isDanger) "#DC2626" else "#0284C7", if (isDanger) "#B91C1C" else "#0369A1", 10)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
-            marginEnd = dpPx(8)
+    private fun cardDrawable(
+        context: Context,
+        fillHex: String = "#FFFFFF",
+        strokeHex: String = "#CBD5E1",
+        radiusDp: Int = 10
+    ): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor(fillHex))
+            cornerRadius = dpToPx(context, radiusDp).toFloat()
+            setStroke(dpToPx(context, 1), Color.parseColor(strokeHex))
         }
-        setOnClickListener { onPositive() }
     }
-    val btnNeg = Button(this).apply {
-        text = "إلغاء"
-        textSize = 14f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(Color.parseColor("#1E293B"))
-        isAllCaps = false
-        minHeight = 0
-        minimumHeight = 0
-        setPadding(dpPx(12), dpPx(10), dpPx(12), dpPx(10))
-        background = roundedBox("#E2E8F0", "#CBD5E1", 10)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
-        setOnClickListener { onNegative() }
-    }
-    bar.addView(btnPos)
-    bar.addView(btnNeg)
-    return bar
-}
 
-internal fun MainActivity.promptForTableTitleDialog(dialogTitle: String, onTitleConfirmed: (String) -> Unit) {
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
-    val container = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(18), dpPx(14), dpPx(18), dpPx(12))
-    }
-    val helperTv = TextView(this).apply {
-        text = "يرجى كتابة عنوان الكشف الذي سيظهر أعلى الصفحة:"
-        textSize = 14f
-        setTextColor(Color.parseColor("#334155"))
-        setPadding(0, 0, 0, dpPx(8))
-    }
-    val inputTitle = EditText(this).apply {
-        hint = "مثال: كشف القوى البشرية..."
-        gravity = Gravity.CENTER
-        textSize = 15f
-        setPadding(dpPx(12), dpPx(12), dpPx(12), dpPx(12))
-        background = roundedBox("#FFFFFF", "#94A3B8", 10)
-    }
-    container.addView(helperTv)
-    container.addView(inputTitle)
-    wrapper.addView(container)
+    private fun buildActionBar(
+        context: Context,
+        positiveText: String,
+        isDanger: Boolean,
+        onPositive: () -> Unit,
+        onCancel: () -> Unit
+    ): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER
+            setPadding(dpToPx(context, 14), dpToPx(context, 10), dpToPx(context, 14), dpToPx(context, 12))
+            setBackgroundColor(Color.parseColor("#F1F5F9"))
+        }
 
-    lateinit var dialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "تأكيد وحفظ",
-        onPositive = {
-            val enteredTitle = inputTitle.text.toString().trim()
-            if (enteredTitle.isEmpty()) {
-                inputTitle.error = "لا يمكن التصدير بدون كتابة عنوان للجدول!"
-                Toast.makeText(this, "يجب إدخال عنوان للجدول أولاً", Toast.LENGTH_SHORT).show()
-            } else {
-                dialog.dismiss()
-                onTitleConfirmed(enteredTitle)
+        val btnPositive = Button(context).apply {
+            text = positiveText
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dpToPx(context, 14), dpToPx(context, 10), dpToPx(context, 14), dpToPx(context, 10))
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(context, 10).toFloat()
+                setColor(Color.parseColor(if (isDanger) "#DC2626" else "#0284C7"))
             }
-        },
-        onNegative = { dialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
-
-    dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, dialogTitle, "إدخال عنوان الجدول المُصدّر"))
-        .setView(wrapper)
-        .create()
-
-    DialogStyler.showStyled(this, dialog)
-}
-
-internal fun MainActivity.chooseRecordsForExportDialog(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
-    val options = arrayOf(
-        "تصدير جميع السجلات المعروضة (${displayedRecords.size} سجل)",
-        "تحديد أسماء معينة للتصدير فقط"
-    )
-    val dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, exportModeTitle, "اختر نطاق البيانات المطلوب تصديرها"))
-        .setItems(options) { _, which ->
-            if (which == 0) {
-                onRecordsReady(displayedRecords)
-            } else {
-                showSelectNamesForExportDialog(exportModeTitle, onRecordsReady)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
+                marginEnd = dpToPx(context, 8)
             }
+            setOnClickListener { onPositive() }
         }
-        .setNegativeButton("إلغاء", null)
-        .create()
-    DialogStyler.showStyled(this, dialog)
-}
 
-private data class IndexedExportItem(
-    val record: ForceRecord,
-    val displayLabel: String,
-    val searchKey: String
-)
-
-internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
-    val allItems = displayedRecords
-    val selectedIds = HashSet<Long>(allItems.size)
-
-    // تجهيز النصوص مرة واحدة لتسريع الفتح والبحث الفوري
-    val indexedItems = ArrayList<IndexedExportItem>(allItems.size)
-    for (i in allItems.indices) {
-        val r = allItems[i]
-        val nameText = r.col4.ifBlank { r.col2.ifBlank { "سجل #${i + 1}" } }
-        val subParts = when {
-            r.col3.isNotBlank() && r.col2.isNotBlank() -> "${r.col3} - ${r.col2}"
-            r.col3.isNotBlank() -> r.col3
-            r.col2.isNotBlank() -> r.col2
-            else -> ""
+        val btnCancel = Button(context).apply {
+            text = "إلغاء"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#1E293B"))
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dpToPx(context, 12), dpToPx(context, 10), dpToPx(context, 12), dpToPx(context, 10))
+            background = GradientDrawable().apply {
+                cornerRadius = dpToPx(context, 10).toFloat()
+                setColor(Color.parseColor("#E2E8F0"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
+            setOnClickListener { onCancel() }
         }
-        val label = if (subParts.isNotEmpty()) "$nameText ($subParts)" else nameText
-        val key = "${r.col4} ${r.col2} ${r.col3}".lowercase()
-        indexedItems.add(IndexedExportItem(r, label, key))
+
+        bar.addView(btnPositive)
+        bar.addView(btnCancel)
+        return bar
     }
 
-    var filteredItems: List<IndexedExportItem> = indexedItems
+    fun promptForTableTitle(
+        context: Context,
+        dialogTitle: String,
+        onTitleConfirmed: (String) -> Unit
+    ) {
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
 
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dpToPx(context, 18), dpToPx(context, 14), dpToPx(context, 18), dpToPx(context, 12))
+        }
+        val helperTv = TextView(context).apply {
+            text = "يرجى كتابة عنوان الكشف الذي سيظهر أعلى الصفحة:"
+            textSize = 14f
+            setTextColor(Color.parseColor("#334155"))
+            setPadding(0, 0, 0, dpToPx(context, 8))
+        }
+        val inputTitle = EditText(context).apply {
+            hint = "مثال: كشف القوى البشرية..."
+            gravity = Gravity.CENTER
+            textSize = 15f
+            setPadding(dpToPx(context, 12), dpToPx(context, 12), dpToPx(context, 12), dpToPx(context, 12))
+            background = cardDrawable(context, "#FFFFFF", "#94A3B8", 10)
+        }
+        container.addView(helperTv)
+        container.addView(inputTitle)
+        wrapper.addView(container)
 
-    val root = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(16), dpPx(12), dpPx(16), dpPx(10))
-    }
-
-    val etSearchName = EditText(this).apply {
-        hint = "ابحث بالاسم أو الرقم العسكري..."
-        textSize = 14f
-        isSingleLine = true
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        setPadding(dpPx(12), dpPx(10), dpPx(12), dpPx(10))
-        background = roundedBox("#FFFFFF", "#94A3B8", 10)
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dpPx(8) }
-    }
-    root.addView(etSearchName)
-
-    val controlsRow = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dpPx(8) }
-    }
-    val tvSelectedCount = TextView(this).apply {
-        text = "المحدد: 0 من ${allItems.size}"
-        textSize = 13.5f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(Color.parseColor("#0284C7"))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-    }
-    val btnToggleAll = Button(this).apply {
-        text = "تحديد الكل"
-        textSize = 12.5f
-        isAllCaps = false
-        setTextColor(Color.parseColor("#0F172A"))
-        background = roundedBox("#E0F2FE", "#0284C7", 8)
-        setPadding(dpPx(12), dpPx(4), dpPx(12), dpPx(4))
-        minHeight = 0
-        minimumHeight = 0
-    }
-    controlsRow.addView(tvSelectedCount)
-    controlsRow.addView(btnToggleAll)
-    root.addView(controlsRow)
-
-    fun updateCountLabel() {
-        tvSelectedCount.text = "المحدد: ${selectedIds.size} من ${allItems.size}"
-        btnToggleAll.text = if (selectedIds.size == allItems.size && allItems.isNotEmpty()) "إلغاء تحديد الكل" else "تحديد الكل"
-    }
-
-    // استخدام ListView مع إعادة تدوير العناصر (View Recycling) لسرعة فائقة مع آلاف السجلات
-    val namesListView = ListView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dpPx(250)
+        lateinit var dialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "تأكيد وحفظ",
+            isDanger = false,
+            onPositive = {
+                val enteredTitle = inputTitle.text.toString().trim()
+                if (enteredTitle.isEmpty()) {
+                    inputTitle.error = "لا يمكن التصدير بدون كتابة عنوان للجدول!"
+                    Toast.makeText(context, "يجب إدخال عنوان للجدول أولاً", Toast.LENGTH_SHORT).show()
+                } else {
+                    dialog.dismiss()
+                    onTitleConfirmed(enteredTitle)
+                }
+            },
+            onCancel = { dialog.dismiss() }
         )
-        background = roundedBox("#FFFFFF", "#CBD5E1", 10)
-        dividerHeight = dpPx(1)
-        isFastScrollEnabled = true
+        wrapper.addView(actionBar)
+
+        dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, dialogTitle, "إدخال عنوان الجدول المُصدّر"))
+            .setView(wrapper)
+            .create()
+
+        DialogStyler.showStyled(context, dialog)
     }
 
-    val listAdapter = object : BaseAdapter() {
-        override fun getCount(): Int = filteredItems.size
-        override fun getItem(position: Int): Any = filteredItems[position]
-        override fun getItemId(position: Int): Long = filteredItems[position].record.id
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val cb = (convertView as? CheckBox) ?: CheckBox(this@showSelectNamesForExportDialog).apply {
-                textSize = 14f
-                setTextColor(Color.parseColor("#0F172A"))
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dpPx(10), dpPx(10), dpPx(10), dpPx(10))
-            }
-            val item = filteredItems[position]
-            cb.setOnCheckedChangeListener(null)
-            cb.text = item.displayLabel
-            cb.isChecked = selectedIds.contains(item.record.id)
-            cb.setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked) selectedIds.add(item.record.id) else selectedIds.remove(item.record.id)
-                updateCountLabel()
-            }
-            return cb
-        }
-    }
-    namesListView.adapter = listAdapter
-    root.addView(namesListView)
-    wrapper.addView(root)
-
-    // تأخير البحث 180ms (Debounce) وتنفيذه في الخلفية لمنع أي تجميد أثناء الكتابة
-    val searchHandler = Handler(Looper.getMainLooper())
-    var pendingFilterRunnable: Runnable? = null
-
-    etSearchName.addTextChangedListener(object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-        override fun afterTextChanged(s: Editable?) {
-            pendingFilterRunnable?.let { searchHandler.removeCallbacks(it) }
-            val query = s?.toString()?.trim()?.lowercase().orEmpty()
-            val runnable = Runnable {
-                bgExecutor.execute {
-                    val result = if (query.isEmpty()) {
-                        indexedItems
-                    } else {
-                        indexedItems.filter { it.searchKey.contains(query) }
-                    }
-                    runOnUiThread {
-                        filteredItems = result
-                        listAdapter.notifyDataSetChanged()
-                    }
+    fun chooseRecordsForExport(
+        context: Context,
+        exportModeTitle: String,
+        displayedRecords: List<ForceRecord>,
+        bgExecutor: ExecutorService,
+        onRecordsReady: (List<ForceRecord>) -> Unit
+    ) {
+        val options = arrayOf(
+            "تصدير جميع السجلات المعروضة (${displayedRecords.size} سجل)",
+            "تحديد أسماء معينة للتصدير فقط"
+        )
+        val dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, exportModeTitle, "اختر نطاق البيانات المطلوب تصديرها"))
+            .setItems(options) { _, which ->
+                if (which == 0) {
+                    onRecordsReady(displayedRecords)
+                } else {
+                    showSelectNamesForExportDialog(
+                        context = context,
+                        exportModeTitle = exportModeTitle,
+                        displayedRecords = displayedRecords,
+                        bgExecutor = bgExecutor,
+                        onRecordsReady = onRecordsReady
+                    )
                 }
             }
-            pendingFilterRunnable = runnable
-            searchHandler.postDelayed(runnable, 180L)
-        }
-    })
-
-    btnToggleAll.setOnClickListener {
-        if (selectedIds.size == allItems.size) {
-            selectedIds.clear()
-        } else {
-            for (item in indexedItems) selectedIds.add(item.record.id)
-        }
-        updateCountLabel()
-        listAdapter.notifyDataSetChanged()
+            .setNegativeButton("إلغاء", null)
+            .create()
+        DialogStyler.showStyled(context, dialog)
     }
 
-    lateinit var dialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "متابعة للتصدير",
-        onPositive = {
-            if (selectedIds.isEmpty()) {
-                Toast.makeText(this, "يرجى تحديد اسم واحد على الأقل للتصدير", Toast.LENGTH_SHORT).show()
-            } else {
-                val chosen = allItems.filter { selectedIds.contains(it.id) }
-                dialog.dismiss()
-                onRecordsReady(chosen)
+    private data class IndexedExportItem(
+        val record: ForceRecord,
+        val displayLabel: String,
+        val searchKey: String
+    )
+
+    private fun showSelectNamesForExportDialog(
+        context: Context,
+        exportModeTitle: String,
+        displayedRecords: List<ForceRecord>,
+        bgExecutor: ExecutorService,
+        onRecordsReady: (List<ForceRecord>) -> Unit
+    ) {
+        val allItems = displayedRecords.mapIndexed { idx, record ->
+            val nameText = record.col4.ifBlank { record.col2.ifBlank { "سجل #${idx + 1}" } }
+            val subParts = listOf(record.col3, record.col2).filter { it.isNotBlank() }.joinToString(" - ")
+            val label = if (subParts.isNotEmpty()) "$nameText ($subParts)" else nameText
+            val key = "${record.col4} ${record.col2} ${record.col3}".lowercase()
+            IndexedExportItem(record, label, key)
+        }
+
+        val selectedIds = HashSet<Long>()
+        var visibleItems: List<IndexedExportItem> = allItems
+        val mainHandler = Handler(Looper.getMainLooper())
+        var searchRunnable: Runnable? = null
+
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dpToPx(context, 16), dpToPx(context, 12), dpToPx(context, 16), dpToPx(context, 10))
+        }
+
+        val etSearchName = EditText(context).apply {
+            hint = "ابحث بالاسم أو الرقم العسكري..."
+            textSize = 14f
+            isSingleLine = true
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dpToPx(context, 12), dpToPx(context, 10), dpToPx(context, 12), dpToPx(context, 10))
+            background = cardDrawable(context, "#FFFFFF", "#94A3B8", 10)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dpToPx(context, 8) }
+        }
+        root.addView(etSearchName)
+
+        val controlsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dpToPx(context, 8) }
+        }
+        val tvSelectedCount = TextView(context).apply {
+            text = "المحدد: 0 من ${allItems.size}"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0284C7"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnToggleAll = Button(context).apply {
+            text = "تحديد الكل"
+            textSize = 12.5f
+            isAllCaps = false
+            setTextColor(Color.parseColor("#0F172A"))
+            background = cardDrawable(context, "#E0F2FE", "#0284C7", 8)
+            setPadding(dpToPx(context, 12), dpToPx(context, 4), dpToPx(context, 12), dpToPx(context, 4))
+            minHeight = 0
+            minimumHeight = 0
+        }
+        controlsRow.addView(tvSelectedCount)
+        controlsRow.addView(btnToggleAll)
+        root.addView(controlsRow)
+
+        fun updateCountLabel() {
+            tvSelectedCount.text = "المحدد: ${selectedIds.size} من ${allItems.size}"
+            btnToggleAll.text = if (selectedIds.size == allItems.size) "إلغاء تحديد الكل" else "تحديد الكل"
+        }
+
+        val adapter = object : BaseAdapter() {
+            override fun getCount(): Int = visibleItems.size
+            override fun getItem(position: Int): Any = visibleItems[position]
+            override fun getItemId(position: Int): Long = visibleItems[position].record.id
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val cb = (convertView as? CheckBox) ?: CheckBox(context).apply {
+                    textSize = 14f
+                    setTextColor(Color.parseColor("#0F172A"))
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    setPadding(dpToPx(context, 8), dpToPx(context, 10), dpToPx(context, 8), dpToPx(context, 10))
+                }
+                val item = visibleItems[position]
+                cb.setOnCheckedChangeListener(null)
+                cb.text = item.displayLabel
+                cb.isChecked = selectedIds.contains(item.record.id)
+                cb.setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked) selectedIds.add(item.record.id) else selectedIds.remove(item.record.id)
+                    updateCountLabel()
+                }
+                return cb
             }
-        },
-        onNegative = { dialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
-
-    dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "تحديد الأسماء للتصدير", exportModeTitle))
-        .setView(wrapper)
-        .setOnDismissListener {
-            pendingFilterRunnable?.let { searchHandler.removeCallbacks(it) }
         }
-        .create()
 
-    DialogStyler.showStyled(this, dialog)
-}
+        val namesListView = ListView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(context, 280)
+            )
+            background = cardDrawable(context, "#FFFFFF", "#CBD5E1", 10)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            dividerHeight = dpToPx(context, 1)
+            setPadding(dpToPx(context, 6), dpToPx(context, 4), dpToPx(context, 6), dpToPx(context, 4))
+            this.adapter = adapter
+        }
+        root.addView(namesListView)
+        wrapper.addView(root)
 
-internal fun MainActivity.showExportOptionsDialog() {
-    if (displayedRecords.isEmpty()) {
-        Toast.makeText(this, "لا توجد بيانات في الجدول لتصديرها", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val options = arrayOf(
-        "تصدير كملف Excel (.xlsx)",
-        "تصدير كملف Word (.docx)"
-    )
-    val dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "تصدير بيانات [$currentSheet]", "اختر صيغة الملف المطلوبة"))
-        .setItems(options) { _, which ->
-            val formatLabel = if (which == 0) "تصدير Excel" else "تصدير Word"
-            val executeExport = { recordsToExport: List<ForceRecord> ->
-                promptForTableTitleDialog("$formatLabel (${recordsToExport.size} سجل)") { customTitle ->
-                    val pd = ProgressDialog(this).apply {
-                        setMessage("جاري تصدير الملف...")
-                        setCancelable(false)
-                        show()
-                    }
-                    bgExecutor.execute {
-                        try {
-                            val path = when (which) {
-                                0 -> FileExportManager.exportToExcelXlsx(this, currentSheet, customTitle, recordsToExport)
-                                else -> FileExportManager.exportToWordDocx(this, currentSheet, customTitle, recordsToExport)
-                            }
-                            runOnUiThread {
-                                pd.dismiss()
-                                Toast.makeText(this, "تم التصدير بنجاح إلى: $path", Toast.LENGTH_LONG).show()
-                            }
-                        } catch (e: Exception) {
-                            runOnUiThread {
-                                pd.dismiss()
-                                Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
+        etSearchName.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val query = s?.toString().orEmpty().trim().lowercase()
+                searchRunnable?.let { mainHandler.removeCallbacks(it) }
+                val task = Runnable {
+                    if (query.isEmpty()) {
+                        visibleItems = allItems
+                        adapter.notifyDataSetChanged()
+                    } else {
+                        bgExecutor.execute {
+                            val filtered = allItems.filter { it.searchKey.contains(query) }
+                            mainHandler.post {
+                                visibleItems = filtered
+                                adapter.notifyDataSetChanged()
                             }
                         }
                     }
                 }
+                searchRunnable = task
+                mainHandler.postDelayed(task, 180)
             }
+        })
 
-            if (which == 0) {
-                chooseRecordsForExportDialog("تصدير Excel", executeExport)
+        btnToggleAll.setOnClickListener {
+            if (selectedIds.size == allItems.size) {
+                selectedIds.clear()
             } else {
-                chooseRecordsForExportDialog("تصدير Word", executeExport)
+                allItems.forEach { selectedIds.add(it.record.id) }
             }
+            updateCountLabel()
+            adapter.notifyDataSetChanged()
         }
-        .setNegativeButton("إلغاء", null)
-        .create()
-    DialogStyler.showStyled(this, dialog)
-}
 
-internal fun MainActivity.showImportOptionsDialog() {
-    val options = arrayOf(
-        "استيراد Excel (دمج مع البيانات الحالية)",
-        "استبدال الجدول بملف Excel جديد",
-        "استيراد من ملف Word (.docx)",
-        "استبدال الجدول بملف Word (.docx) جديد",
-        "تحديد أعمدة وحذف الباقي",
-        "تحديد أعمدة لمسح محتواها وتغيير عناوينها",
-        "حذف جدول الكشف الحالي بالكامل"
-    )
-    val dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "إدارة الجدول والأعمدة", "كشف [$currentSheet]"))
-        .setItems(options) { _, which ->
-            when (which) {
-                0 -> launchFileImport(0, false)
-                1 -> launchFileImport(0, true)
-                2 -> launchFileImport(2, false)
-                3 -> launchFileImport(2, true)
-                4 -> showSelectColumnsToKeepDialog()
-                5 -> showResetAndRenameMultipleColumnsDialog()
-                6 -> confirmClearEntireSheetDialog()
-            }
-        }
-        .setNegativeButton("إلغاء", null)
-        .create()
-    DialogStyler.showStyled(this, dialog)
-}
-
-internal fun MainActivity.showSelectColumnsToKeepDialog() {
-    val headers = SheetConfig.sheets[currentSheet] ?: return
-    if (headers.size <= 2) {
-        Toast.makeText(this, "لا توجد أعمدة إضافية كافية للتصفية", Toast.LENGTH_SHORT).show()
-        return
-    }
-
-    val checkedItems = BooleanArray(headers.size) { true }
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
-    val scrollView = ScrollView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpPx(260))
-    }
-    val listContainer = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(16), dpPx(10), dpPx(16), dpPx(10))
-    }
-    scrollView.addView(listContainer)
-    wrapper.addView(scrollView)
-
-    headers.forEachIndexed { idx, title ->
-        val cb = CheckBox(this).apply {
-            text = title
-            textSize = 14.5f
-            isChecked = true
-            setPadding(dpPx(6), dpPx(8), dpPx(6), dpPx(8))
-            setOnCheckedChangeListener { _, isChecked ->
-                if (idx == 0 && !isChecked) {
-                    this.isChecked = true
-                    checkedItems[0] = true
-                    Toast.makeText(this@showSelectColumnsToKeepDialog, "لا يمكن حذف عمود المسلسل (م)", Toast.LENGTH_SHORT).show()
+        lateinit var dialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "تأكيد وتصدير",
+            isDanger = false,
+            onPositive = {
+                val chosen = displayedRecords.filter { selectedIds.contains(it.id) }
+                if (chosen.isEmpty()) {
+                    Toast.makeText(context, "يرجى تحديد اسم واحد على الأقل للتصدير", Toast.LENGTH_SHORT).show()
                 } else {
-                    checkedItems[idx] = isChecked
+                    searchRunnable?.let { mainHandler.removeCallbacks(it) }
+                    dialog.dismiss()
+                    onRecordsReady(chosen)
                 }
+            },
+            onCancel = {
+                searchRunnable?.let { mainHandler.removeCallbacks(it) }
+                dialog.dismiss()
             }
-        }
-        listContainer.addView(cb)
-    }
-
-    lateinit var dialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "تطبيق وحذف الباقي",
-        isDanger = true,
-        onPositive = {
-            val keptIndices = headers.indices.filter { checkedItems[it] }
-            if (keptIndices.size <= 1) {
-                Toast.makeText(this, "يجب الإبقاء على عمود واحد على الأقل بجانب المسلسل", Toast.LENGTH_SHORT).show()
-                return@buildDialogActionBar
-            }
-            val newHeaders = keptIndices.map { headers[it] }
-            dbHelper.keepOnlySelectedColumns(currentSheet, keptIndices)
-            SheetConfig.saveCustomHeaders(this, currentSheet, newHeaders)
-            onColumnsStructureUpdated()
-            dialog.dismiss()
-            Toast.makeText(this, "تم الإبقاء على ${newHeaders.size} عمود وحذف الباقي", Toast.LENGTH_SHORT).show()
-        },
-        onNegative = { dialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
-
-    dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "تصفية الأعمدة", "حدد الأعمدة للإبقاء عليها (سيُحذف غير المحدد)", isDanger = true))
-        .setView(wrapper)
-        .create()
-    DialogStyler.showStyled(this, dialog, isDanger = true)
-}
-
-internal fun MainActivity.showResetAndRenameMultipleColumnsDialog() {
-    val headers = SheetConfig.sheets[currentSheet] ?: return
-    if (headers.size <= 1) {
-        Toast.makeText(this, "لا توجد أعمدة قابلة للتعديل حالياً", Toast.LENGTH_SHORT).show()
-        return
-    }
-    val editableIndices = headers.indices.filter { it >= 1 }
-    val checkedItems = BooleanArray(editableIndices.size) { false }
-
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
-    val scrollView = ScrollView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpPx(250))
-    }
-    val listContainer = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(16), dpPx(10), dpPx(16), dpPx(10))
-    }
-    scrollView.addView(listContainer)
-    wrapper.addView(scrollView)
-
-    editableIndices.forEachIndexed { pos, colIdx ->
-        val cb = CheckBox(this).apply {
-            text = "${colIdx + 1} - ${headers[colIdx]}"
-            textSize = 14.5f
-            setPadding(dpPx(6), dpPx(8), dpPx(6), dpPx(8))
-            setOnCheckedChangeListener { _, isChecked -> checkedItems[pos] = isChecked }
-        }
-        listContainer.addView(cb)
-    }
-
-    lateinit var selectDialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "التالي (تعديل العناوين)",
-        onPositive = {
-            val chosenColIndices = editableIndices.indices
-                .filter { checkedItems[it] }
-                .map { editableIndices[it] }
-
-            if (chosenColIndices.isEmpty()) {
-                Toast.makeText(this, "يرجى تحديد عمود واحد على الأقل", Toast.LENGTH_SHORT).show()
-                return@buildDialogActionBar
-            }
-            selectDialog.dismiss()
-            showBatchRenameColumnsDialog(headers, chosenColIndices)
-        },
-        onNegative = { selectDialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
-
-    selectDialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "تحديد الأعمدة للتصفير والتعديل", "اختر عموداً واحداً أو عدة أعمدة"))
-        .setView(wrapper)
-        .create()
-
-    DialogStyler.showStyled(this, selectDialog)
-}
-
-internal fun MainActivity.showBatchRenameColumnsDialog(headers: List<String>, chosenColIndices: List<Int>) {
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
-    val scroll = ScrollView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dpPx(270)
         )
-    }
-    val container = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(18), dpPx(14), dpPx(18), dpPx(10))
-    }
-    scroll.addView(container)
-    wrapper.addView(scroll)
+        wrapper.addView(actionBar)
 
-    val warningTv = TextView(this).apply {
-        text = "سيتم مسح كافة البيانات المسجلة في الأعمدة المحددة أدناه وتحديث عناوينها:"
-        textSize = 13.5f
-        setTextColor(Color.parseColor("#B91C1C"))
-        setTypeface(null, Typeface.BOLD)
-        setPadding(0, 0, 0, dpPx(10))
-    }
-    container.addView(warningTv)
+        dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "تحديد الأسماء للتصدير", exportModeTitle))
+            .setView(wrapper)
+            .create()
 
-    val inputMap = mutableMapOf<Int, EditText>()
-    for (colIdx in chosenColIndices) {
-        val oldName = headers[colIdx]
-        val labelTv = TextView(this).apply {
-            text = "العمود (${colIdx + 1}) - العنوان الحالي: $oldName"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0284C7"))
-            setPadding(0, dpPx(6), 0, dpPx(4))
-        }
-        val etNew = EditText(this).apply {
-            setText(oldName)
-            hint = "أدخل العنوان الجديد للعمود"
-            gravity = Gravity.CENTER
-            textSize = 14.5f
-            setPadding(dpPx(10), dpPx(10), dpPx(10), dpPx(10))
-            background = roundedBox("#FFFFFF", "#94A3B8", 10)
-        }
-        container.addView(labelTv)
-        container.addView(etNew)
-        inputMap[colIdx] = etNew
+        DialogStyler.showStyled(context, dialog)
     }
 
-    lateinit var renameDialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "مسح البيانات وحفظ العناوين",
-        isDanger = true,
-        onPositive = {
-            val updatedHeaders = headers.toMutableList()
-            for ((colIdx, et) in inputMap) {
-                dbHelper.clearColumnData(currentSheet, colIdx)
-                val newTitle = et.text.toString().trim()
-                if (newTitle.isNotEmpty()) {
-                    updatedHeaders[colIdx] = newTitle
+    fun showImportDialog(
+        context: Context,
+        currentSheet: String,
+        onImportSelected: (fileType: Int, replaceExisting: Boolean) -> Unit,
+        onKeepColumnsSelected: () -> Unit,
+        onRenameColumnsSelected: () -> Unit,
+        onClearSheetSelected: () -> Unit
+    ) {
+        val options = arrayOf(
+            "استبدال الجدول بملف Excel جديد",
+            "استيراد Excel (دمج مع البيانات الحالية)",
+            "استيراد من ملف Word (.docx)",
+            "استبدال الجدول بملف Word (.docx) جديد",
+            "تحديد أعمدة وحذف الباقي",
+            "تحديد أعمدة لمسح محتواها وتغيير عناوينها",
+            "حذف جدول الكشف الحالي بالكامل"
+        )
+        val dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "إدارة الجدول والأعمدة", "كشف [$currentSheet]"))
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> onImportSelected(0, true)
+                    1 -> onImportSelected(0, false)
+                    2 -> onImportSelected(2, false)
+                    3 -> onImportSelected(2, true)
+                    4 -> onKeepColumnsSelected()
+                    5 -> onRenameColumnsSelected()
+                    6 -> onClearSheetSelected()
                 }
             }
-            SheetConfig.saveCustomHeaders(this, currentSheet, updatedHeaders)
-            bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
-            onColumnsStructureUpdated()
-            renameDialog.dismiss()
-            Toast.makeText(this, "تم مسح محتوى (${chosenColIndices.size}) عمود وتحديث عناوينها بنجاح", Toast.LENGTH_LONG).show()
-        },
-        onNegative = { renameDialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
-
-    renameDialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "مسح وتغيير عناوين (${chosenColIndices.size}) عمود", "أدخل العناوين الجديدة للأعمدة المحددة", isDanger = true))
-        .setView(wrapper)
-        .create()
-
-    DialogStyler.showStyled(this, renameDialog, isDanger = true)
-}
-
-internal fun MainActivity.confirmClearEntireSheetDialog() {
-    val wrapper = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
+            .setNegativeButton("إلغاء", null)
+            .create()
+        DialogStyler.showStyled(context, dialog)
     }
-    val msgTv = TextView(this).apply {
-        text = "هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [$currentSheet] نهائياً؟"
-        textSize = 15f
-        setTextColor(Color.parseColor("#1E293B"))
-        setPadding(dpPx(18), dpPx(16), dpPx(18), dpPx(16))
-        gravity = Gravity.START
+
+    fun showSelectColumnsToKeepDialog(
+        context: Context,
+        currentSheet: String,
+        onApplied: (keptIndices: List<Int>, newHeaders: List<String>) -> Unit
+    ) {
+        val headers = SheetConfig.sheets[currentSheet] ?: return
+        if (headers.size <= 2) {
+            Toast.makeText(context, "لا توجد أعمدة إضافية كافية للتصفية", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val checkedItems = BooleanArray(headers.size) { true }
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(context, 300)
+            )
+            setPadding(dpToPx(context, 14), dpToPx(context, 10), dpToPx(context, 14), dpToPx(context, 10))
+        }
+        val listLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        scroll.addView(listLayout)
+
+        headers.forEachIndexed { idx, title ->
+            val cb = CheckBox(context).apply {
+                text = title
+                textSize = 14.5f
+                setTextColor(Color.parseColor("#0F172A"))
+                isChecked = true
+                isEnabled = idx != 0
+                setPadding(dpToPx(context, 6), dpToPx(context, 8), dpToPx(context, 6), dpToPx(context, 8))
+                setOnCheckedChangeListener { _, isChecked ->
+                    if (idx == 0) {
+                        this.isChecked = true
+                        checkedItems[0] = true
+                    } else {
+                        checkedItems[idx] = isChecked
+                    }
+                }
+            }
+            listLayout.addView(cb)
+        }
+        wrapper.addView(scroll)
+
+        lateinit var dialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "حفظ وتطبيق",
+            isDanger = true,
+            onPositive = {
+                val keptIndices = headers.indices.filter { checkedItems[it] }
+                if (keptIndices.size <= 1) {
+                    Toast.makeText(context, "يجب الإبقاء على عمود واحد على الأقل بجانب المسلسل", Toast.LENGTH_SHORT).show()
+                } else {
+                    val newHeaders = keptIndices.map { headers[it] }
+                    dialog.dismiss()
+                    onApplied(keptIndices, newHeaders)
+                }
+            },
+            onCancel = { dialog.dismiss() }
+        )
+        wrapper.addView(actionBar)
+
+        dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "تصفية الأعمدة", "حدد الأعمدة للإبقاء عليها (سيُحذف غير المحدد)"))
+            .setView(wrapper)
+            .create()
+
+        DialogStyler.showStyled(context, dialog, isDanger = true)
     }
-    wrapper.addView(msgTv)
 
-    lateinit var dialog: AlertDialog
-    val actionBar = buildDialogActionBar(
-        positiveLabel = "نعم، احذف الجدول",
-        isDanger = true,
-        onPositive = {
-            dbHelper.clearSheetRecords(currentSheet)
-            SheetConfig.resetSheetHeaders(this, currentSheet)
-            bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
-            onColumnsStructureUpdated()
-            dialog.dismiss()
-            Toast.makeText(this, "تم حذف بيانات وعناوين كشف [$currentSheet]", Toast.LENGTH_SHORT).show()
-        },
-        onNegative = { dialog.dismiss() }
-    )
-    wrapper.addView(actionBar)
+    fun showResetAndRenameMultipleColumnsDialog(
+        context: Context,
+        currentSheet: String,
+        onBatchConfirmed: (chosenColIndices: List<Int>, newTitlesMap: Map<Int, String>) -> Unit
+    ) {
+        val headers = SheetConfig.sheets[currentSheet] ?: return
+        if (headers.size <= 1) {
+            Toast.makeText(context, "لا توجد أعمدة قابلة للتعديل حالياً", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val editableIndices = headers.indices.filter { it >= 1 }
+        val checkedItems = BooleanArray(editableIndices.size) { false }
 
-    dialog = AlertDialog.Builder(this)
-        .setCustomTitle(DialogStyler.createHeaderView(this, "حذف بيانات الجدول بالكامل", "كشف [$currentSheet]", isDanger = true))
-        .setView(wrapper)
-        .create()
-    DialogStyler.showStyled(this, dialog, isDanger = true)
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(context, 290)
+            )
+            setPadding(dpToPx(context, 14), dpToPx(context, 10), dpToPx(context, 14), dpToPx(context, 10))
+        }
+        val listLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        scroll.addView(listLayout)
+
+        editableIndices.forEachIndexed { pos, colIdx ->
+            val cb = CheckBox(context).apply {
+                text = "${colIdx + 1} - ${headers[colIdx]}"
+                textSize = 14.5f
+                setTextColor(Color.parseColor("#0F172A"))
+                setPadding(dpToPx(context, 6), dpToPx(context, 8), dpToPx(context, 6), dpToPx(context, 8))
+                setOnCheckedChangeListener { _, isChecked ->
+                    checkedItems[pos] = isChecked
+                }
+            }
+            listLayout.addView(cb)
+        }
+        wrapper.addView(scroll)
+
+        lateinit var selectDialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "التالي",
+            isDanger = false,
+            onPositive = {
+                val chosenColIndices = editableIndices.indices
+                    .filter { checkedItems[it] }
+                    .map { editableIndices[it] }
+                if (chosenColIndices.isEmpty()) {
+                    Toast.makeText(context, "يرجى تحديد عمود واحد على الأقل", Toast.LENGTH_SHORT).show()
+                } else {
+                    selectDialog.dismiss()
+                    showBatchRenameDialog(context, headers, chosenColIndices, onBatchConfirmed)
+                }
+            },
+            onCancel = { selectDialog.dismiss() }
+        )
+        wrapper.addView(actionBar)
+
+        selectDialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "تحديد الأعمدة للتصفير والتعديل", "اختر عموداً واحداً أو عدة أعمدة"))
+            .setView(wrapper)
+            .create()
+
+        DialogStyler.showStyled(context, selectDialog)
+    }
+
+    private fun showBatchRenameDialog(
+        context: Context,
+        headers: List<String>,
+        chosenColIndices: List<Int>,
+        onBatchConfirmed: (chosenColIndices: List<Int>, newTitlesMap: Map<Int, String>) -> Unit
+    ) {
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(context, 310)
+            )
+        }
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dpToPx(context, 18), dpToPx(context, 14), dpToPx(context, 18), dpToPx(context, 10))
+        }
+        scroll.addView(container)
+
+        val warningTv = TextView(context).apply {
+            text = "سيتم مسح كافة البيانات المسجلة في الأعمدة المحددة أدناه وتحديث عناوينها:"
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#B91C1C"))
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, dpToPx(context, 10))
+        }
+        container.addView(warningTv)
+
+        val inputMap = mutableMapOf<Int, EditText>()
+        for (colIdx in chosenColIndices) {
+            val oldName = headers[colIdx]
+            val labelTv = TextView(context).apply {
+                text = "العمود (${colIdx + 1}) - العنوان الحالي: $oldName"
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#0284C7"))
+                setPadding(0, dpToPx(context, 6), 0, dpToPx(context, 4))
+            }
+            val etNew = EditText(context).apply {
+                setText(oldName)
+                hint = "أدخل العنوان الجديد للعمود"
+                gravity = Gravity.CENTER
+                textSize = 14.5f
+                setPadding(dpToPx(context, 10), dpToPx(context, 10), dpToPx(context, 10), dpToPx(context, 10))
+                background = cardDrawable(context, "#FFFFFF", "#94A3B8", 10)
+            }
+            container.addView(labelTv)
+            container.addView(etNew)
+            inputMap[colIdx] = etNew
+        }
+        wrapper.addView(scroll)
+
+        lateinit var renameDialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "حفظ وتطبيق",
+            isDanger = true,
+            onPositive = {
+                val titlesMap = inputMap.mapValues { it.value.text.toString().trim() }
+                renameDialog.dismiss()
+                onBatchConfirmed(chosenColIndices, titlesMap)
+            },
+            onCancel = { renameDialog.dismiss() }
+        )
+        wrapper.addView(actionBar)
+
+        renameDialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "مسح وتغيير عناوين (${chosenColIndices.size}) عمود", "أدخل العناوين الجديدة للأعمدة المحددة"))
+            .setView(wrapper)
+            .create()
+
+        DialogStyler.showStyled(context, renameDialog, isDanger = true)
+    }
+
+    fun confirmClearEntireSheetDialog(
+        context: Context,
+        currentSheet: String,
+        onConfirmed: () -> Unit
+    ) {
+        val wrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dpToPx(context, 18), dpToPx(context, 16), dpToPx(context, 18), dpToPx(context, 16))
+        }
+
+        val msgTv = TextView(context).apply {
+            text = "هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [$currentSheet]؟
+
+لا يمكن التراجع عن هذه العملية بعد التأكيد."
+            textSize = 14.5f
+            setTextColor(Color.parseColor("#1E293B"))
+            setLineSpacing(dpToPx(context, 3).toFloat(), 1.0f)
+        }
+        content.addView(msgTv)
+        wrapper.addView(content)
+
+        lateinit var dialog: AlertDialog
+        val actionBar = buildActionBar(
+            context = context,
+            positiveText = "نعم، احذف الجدول",
+            isDanger = true,
+            onPositive = {
+                dialog.dismiss()
+                onConfirmed()
+            },
+            onCancel = { dialog.dismiss() }
+        )
+        wrapper.addView(actionBar)
+
+        dialog = AlertDialog.Builder(context)
+            .setCustomTitle(DialogStyler.createHeaderView(context, "حذف بيانات الجدول بالكامل", "كشف [$currentSheet]", isDanger = true))
+            .setView(wrapper)
+            .create()
+
+        DialogStyler.showStyled(context, dialog, isDanger = true)
+    }
 }
