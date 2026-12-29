@@ -6,8 +6,14 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -23,6 +29,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
@@ -36,7 +44,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var dbHelper: DatabaseHelper
     private lateinit var licenseStore: LicenseStore
     private var biometricCancellationSignal: CancellationSignal? = null
-    private var btnBiometricLogin: Button? = null
+    private var btnBiometricIcon: ImageButton? = null
 
     private val restoreIntentLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -121,8 +129,8 @@ class LoginActivity : AppCompatActivity() {
             openBackupFolderPicker()
         }
 
-        setupBiometricButton(btnLogin, prefs)
-        updateBiometricButtonState(prefs)
+        setupSideFingerprintButton(etUser, etPass, prefs)
+        updateBiometricIconState(prefs)
 
         if (isBiometricEnabled(prefs) && canUseDeviceBiometrics()) {
             btnLogin.postDelayed({
@@ -163,34 +171,81 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupBiometricButton(anchorButton: Button, prefs: android.content.SharedPreferences) {
+    private fun dp(v: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
+    ).toInt()
+
+    private fun setupSideFingerprintButton(
+        etUser: EditText,
+        etPass: EditText,
+        prefs: android.content.SharedPreferences
+    ) {
         if (!canUseDeviceBiometrics()) return
-        val parent = anchorButton.parent as? ViewGroup ?: return
+        val userParent = etUser.parent as? ViewGroup ?: return
+        val passParent = etPass.parent as? ViewGroup ?: return
+        if (userParent !== passParent) return
 
-        fun dp(v: Int): Int = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
-        ).toInt()
+        val userIdx = userParent.indexOfChild(etUser)
+        val passIdx = userParent.indexOfChild(etPass)
+        if (userIdx < 0 || passIdx < 0) return
 
-        val bioBtn = Button(this).apply {
-            text = "الدخول بالبصمة"
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            isAllCaps = false
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.RIGHT_LEFT,
-                intArrayOf(Color.parseColor("#0F766E"), Color.parseColor("#0D9488"))
-            ).apply {
-                cornerRadius = dp(12).toFloat()
-            }
+        val userLp = etUser.layoutParams as? LinearLayout.LayoutParams
+        val passLp = etPass.layoutParams as? LinearLayout.LayoutParams
+
+        val rowContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(4)
+                topMargin = userLp?.topMargin ?: 0
+                bottomMargin = passLp?.bottomMargin ?: dp(12)
+                marginStart = userLp?.marginStart ?: 0
+                marginEnd = userLp?.marginEnd ?: 0
             }
+        }
+
+        val fieldsColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginEnd = dp(10)
+            }
+        }
+
+        userParent.removeView(etUser)
+        userParent.removeView(etPass)
+
+        etUser.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            userLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = dp(10)
+        }
+        etPass.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            passLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+
+        fieldsColumn.addView(etUser)
+        fieldsColumn.addView(etPass)
+
+        val bioButton = ImageButton(this).apply {
+            contentDescription = "البصمة"
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#F1F5F9"))
+                setStroke(dp(1), Color.parseColor("#CBD5E1"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(88))
+            setImageDrawable(createFingerprintDrawable(Color.parseColor("#64748B")))
             setOnClickListener {
                 if (!licenseStore.status().active) {
                     startActivity(Intent(this@LoginActivity, LicenseActivity::class.java))
@@ -205,27 +260,94 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
-        val insertIndex = parent.indexOfChild(anchorButton) + 1
-        parent.addView(bioBtn, insertIndex)
-        btnBiometricLogin = bioBtn
+        rowContainer.addView(fieldsColumn)
+        rowContainer.addView(bioButton)
+
+        val insertPos = minOf(userIdx, passIdx).coerceIn(0, userParent.childCount)
+        userParent.addView(rowContainer, insertPos)
+        btnBiometricIcon = bioButton
     }
 
-    private fun updateBiometricButtonState(prefs: android.content.SharedPreferences) {
-        val bioBtn = btnBiometricLogin ?: return
-        if (isBiometricEnabled(prefs)) {
-            bioBtn.text = "تسجيل الدخول بالبصمة"
-            bioBtn.alpha = 1.0f
-        } else {
-            bioBtn.text = "تفعيل الدخول بالبصمة"
-            bioBtn.alpha = 0.92f
+    private fun updateBiometricIconState(prefs: android.content.SharedPreferences) {
+        val bioBtn = btnBiometricIcon ?: return
+        val enabled = isBiometricEnabled(prefs)
+        val iconColor = if (enabled) Color.parseColor("#475569") else Color.parseColor("#94A3B8")
+        bioBtn.setImageDrawable(createFingerprintDrawable(iconColor))
+        bioBtn.background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(Color.parseColor(if (enabled) "#E2E8F0" else "#F8FAFC"))
+            setStroke(dp(1), Color.parseColor(if (enabled) "#94A3B8" else "#CBD5E1"))
+        }
+    }
+
+    private fun createFingerprintDrawable(strokeColor: Int): Drawable {
+        return object : Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = strokeColor
+                strokeCap = Paint.Cap.ROUND
+            }
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val w = b.width().toFloat()
+                val h = b.height().toFloat()
+                if (w <= 0f || h <= 0f) return
+
+                val cx = b.exactCenterX()
+                val cy = b.exactCenterY()
+                val size = minOf(w, h)
+                paint.strokeWidth = (size * 0.068f).coerceAtLeast(2.2f)
+
+                val r1x = size * 0.44f
+                val r1y = size * 0.48f
+                canvas.drawArc(
+                    RectF(cx - r1x, cy - r1y, cx + r1x, cy + r1y),
+                    155f, 230f, false, paint
+                )
+
+                val r2x = size * 0.33f
+                val r2y = size * 0.37f
+                canvas.drawArc(
+                    RectF(cx - r2x, cy - r2y, cx + r2x, cy + r2y),
+                    145f, 250f, false, paint
+                )
+
+                val r3x = size * 0.22f
+                val r3y = size * 0.26f
+                canvas.drawArc(
+                    RectF(cx - r3x, cy - r3y, cx + r3x, cy + r3y),
+                    135f, 265f, false, paint
+                )
+
+                val r4x = size * 0.11f
+                val r4y = size * 0.15f
+                canvas.drawArc(
+                    RectF(cx - r4x, cy - r4y, cx + r4x, cy + r4y),
+                    160f, 220f, false, paint
+                )
+
+                canvas.drawLine(cx, cy - size * 0.04f, cx, cy + size * 0.28f, paint)
+                canvas.drawLine(cx - size * 0.11f, cy + size * 0.08f, cx - size * 0.14f, cy + size * 0.36f, paint)
+                canvas.drawLine(cx + size * 0.11f, cy + size * 0.06f, cx + size * 0.15f, cy + size * 0.34f, paint)
+                canvas.drawLine(cx - size * 0.22f, cy + size * 0.12f, cx - size * 0.26f, cy + size * 0.40f, paint)
+                canvas.drawLine(cx + size * 0.22f, cy + size * 0.10f, cx + size * 0.27f, cy + size * 0.38f, paint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                paint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
         }
     }
 
     private fun showEnableBiometricQuickDialog(prefs: android.content.SharedPreferences) {
-        fun dp(v: Int): Int = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
-        ).toInt()
-
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -282,7 +404,7 @@ class LoginActivity : AppCompatActivity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(10).toFloat()
-                setColor(Color.parseColor("#0D9488"))
+                setColor(Color.parseColor("#0284C7"))
             }
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
                 marginEnd = dp(8)
@@ -293,7 +415,7 @@ class LoginActivity : AppCompatActivity() {
                     Toast.makeText(this@LoginActivity, "كلمة المرور غير صحيحة", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putBoolean("biometric_enabled", true).apply()
-                    updateBiometricButtonState(prefs)
+                    updateBiometricIconState(prefs)
                     dialog.dismiss()
                     Toast.makeText(this@LoginActivity, "تم تفعيل الدخول بالبصمة بنجاح", Toast.LENGTH_SHORT).show()
                     promptBiometricLogin(prefs)
@@ -433,10 +555,6 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun showChangeCredentialsDialog(prefs: android.content.SharedPreferences) {
-        fun dp(v: Int): Int = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
-        ).toInt()
-
         fun styledInput(hintText: String, isPassword: Boolean = false): EditText {
             return EditText(this).apply {
                 hint = hintText
@@ -530,7 +648,7 @@ class LoginActivity : AppCompatActivity() {
                         .putString("password", newPass)
                         .putBoolean("biometric_enabled", biometricSwitch.isChecked)
                         .apply()
-                    updateBiometricButtonState(prefs)
+                    updateBiometricIconState(prefs)
                     Toast.makeText(this@LoginActivity, "تم تحديث بيانات الدخول بنجاح", Toast.LENGTH_SHORT).show()
                     dialog.dismiss()
                 }
