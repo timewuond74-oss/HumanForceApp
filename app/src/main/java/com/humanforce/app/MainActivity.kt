@@ -187,6 +187,10 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    internal fun dpPx(dp: Int): Int {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()
+    }
+
     internal fun launchFileImport(fileType: Int, replaceExisting: Boolean) {
         importFileType = fileType
         importReplaceExisting = replaceExisting
@@ -382,10 +386,8 @@ class MainActivity : AppCompatActivity() {
             val oldSpinnerParent = comboBox1.parent as? ViewGroup ?: return
             val iconParent = ivSheetIcon.parent as? ViewGroup
 
-            // إزالة الأيقونة من حاويتها القديمة بأمان ووضعها في صف جديد بجانب القائمة
             iconParent?.removeView(ivSheetIcon)
 
-            // تقصير عرض القائمة المنسدلة بنسبة 15% داخل حاويتها الحالية بدون حذف الحاويات الأصلية
             oldSpinnerParent.post {
                 val totalW = oldSpinnerParent.width
                 if (totalW > 0) {
@@ -424,7 +426,6 @@ class MainActivity : AppCompatActivity() {
                 iconContainer.addView(ivSheetIcon)
                 oldSpinnerParent.addView(iconContainer)
             } else {
-                // في حال كانت الحاوية FrameLayout أو ConstraintLayout، نضع الأيقونة في أقصى اليسار خارج إطار الزر
                 val lp = android.widget.FrameLayout.LayoutParams(dpPx(40), dpPx(40)).apply {
                     gravity = Gravity.END or Gravity.CENTER_VERTICAL
                     marginEnd = dpPx(4)
@@ -637,6 +638,118 @@ class MainActivity : AppCompatActivity() {
             val record = displayedRecords[position]
             selectAndDisplayRecord(record, position + 1)
         }
+    }
+
+    private fun showExportOptionsDialog() {
+        if (displayedRecords.isEmpty()) {
+            Toast.makeText(this, "لا توجد بيانات في الجدول لتصديرها", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val options = arrayOf(
+            "تصدير كملف Excel (.xlsx)",
+            "تصدير كملف Word (.docx)"
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(DialogStyler.createHeaderView(this, "تصدير بيانات [$currentSheet]", "اختر صيغة الملف المطلوبة"))
+            .setItems(options) { _, which ->
+                val formatLabel = if (which == 0) "تصدير Excel" else "تصدير Word"
+                val executeExport = { recordsToExport: List<ForceRecord> ->
+                    promptForTableTitleDialog("$formatLabel (${recordsToExport.size} سجل)") { customTitle ->
+                        val pd = ProgressDialog(this).apply {
+                            setMessage("جاري تصدير الملف...")
+                            setCancelable(false)
+                            show()
+                        }
+                        bgExecutor.execute {
+                            try {
+                                val path = when (which) {
+                                    0 -> FileExportManager.exportToExcelXlsx(this, currentSheet, customTitle, recordsToExport)
+                                    else -> FileExportManager.exportToWordDocx(this, currentSheet, customTitle, recordsToExport)
+                                }
+                                runOnUiThread {
+                                    pd.dismiss()
+                                    Toast.makeText(this, "تم التصدير بنجاح إلى: $path", Toast.LENGTH_LONG).show()
+                                }
+                            } catch (e: Exception) {
+                                runOnUiThread {
+                                    pd.dismiss()
+                                    Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (which == 0) {
+                    chooseRecordsForExportDialog("تصدير Excel", executeExport)
+                } else {
+                    executeExport(displayedRecords)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .create()
+        DialogStyler.showStyled(this, dialog)
+    }
+
+    private fun showImportOptionsDialog() {
+        MainActivityDialogs.showImportDialog(
+            context = this,
+            currentSheet = currentSheet,
+            onImportSelected = { fileType, replaceExisting ->
+                launchFileImport(fileType, replaceExisting)
+            },
+            onKeepColumnsSelected = {
+                MainActivityDialogs.showSelectColumnsToKeepDialog(this, currentSheet) { keptIndices, newHeaders ->
+                    dbHelper.keepOnlySelectedColumns(currentSheet, keptIndices)
+                    SheetConfig.saveCustomHeaders(this, currentSheet, newHeaders)
+                    onColumnsStructureUpdated()
+                    Toast.makeText(this, "تم الإبقاء على ${newHeaders.size} عمود وحذف الباقي", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRenameColumnsSelected = {
+                MainActivityDialogs.showResetAndRenameMultipleColumnsDialog(this, currentSheet) { chosenColIndices, newTitlesMap ->
+                    val headers = SheetConfig.sheets[currentSheet]?.toMutableList() ?: return@showResetAndRenameMultipleColumnsDialog
+                    for (colIdx in chosenColIndices) {
+                        dbHelper.clearColumnData(currentSheet, colIdx)
+                        val newTitle = newTitlesMap[colIdx].orEmpty()
+                        if (newTitle.isNotEmpty() && colIdx in headers.indices) {
+                            headers[colIdx] = newTitle
+                        }
+                    }
+                    SheetConfig.saveCustomHeaders(this, currentSheet, headers)
+                    bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
+                    onColumnsStructureUpdated()
+                    Toast.makeText(this, "تم مسح محتوى (${chosenColIndices.size}) عمود وتحديث عناوينها بنجاح", Toast.LENGTH_LONG).show()
+                }
+            },
+            onClearSheetSelected = {
+                MainActivityDialogs.confirmClearEntireSheetDialog(this, currentSheet) {
+                    dbHelper.clearSheetRecords(currentSheet)
+                    SheetConfig.resetSheetHeaders(this, currentSheet)
+                    bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
+                    onColumnsStructureUpdated()
+                    Toast.makeText(this, "تم حذف بيانات وعناوين كشف [$currentSheet]", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    private fun chooseRecordsForExportDialog(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
+        MainActivityDialogs.chooseRecordsForExport(
+            context = this,
+            exportModeTitle = exportModeTitle,
+            displayedRecords = displayedRecords,
+            bgExecutor = bgExecutor,
+            onRecordsReady = onRecordsReady
+        )
+    }
+
+    private fun promptForTableTitleDialog(dialogTitle: String, onTitleConfirmed: (String) -> Unit) {
+        MainActivityDialogs.promptForTableTitle(
+            context = this,
+            dialogTitle = dialogTitle,
+            onTitleConfirmed = onTitleConfirmed
+        )
     }
 
     private fun selectAndDisplayRecord(record: ForceRecord, displaySerial: Int? = null) {

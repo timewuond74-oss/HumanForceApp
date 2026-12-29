@@ -662,10 +662,17 @@ object MainActivityDialogs {
             setPadding(dpToPx(context, 18), dpToPx(context, 16), dpToPx(context, 18), dpToPx(context, 16))
         }
 
-        val msgTv = TextView(context).apply {
-            text = "هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [$currentSheet]؟
+        val confirmMessage = StringBuilder()
+            .append("هل أنت متأكد من حذف جميع السجلات والعناوين في كشف [")
+            .append(currentSheet)
+            .append("]؟")
+            .append(10.toChar())
+            .append(10.toChar())
+            .append("لا يمكن التراجع عن هذه العملية بعد التأكيد.")
+            .toString()
 
-لا يمكن التراجع عن هذه العملية بعد التأكيد."
+        val msgTv = TextView(context).apply {
+            text = confirmMessage
             textSize = 14.5f
             setTextColor(Color.parseColor("#1E293B"))
             setLineSpacing(dpToPx(context, 3).toFloat(), 1.0f)
