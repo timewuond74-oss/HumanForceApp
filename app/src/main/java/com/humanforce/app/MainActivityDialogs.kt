@@ -5,15 +5,20 @@ import android.app.ProgressDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -146,9 +151,33 @@ internal fun MainActivity.chooseRecordsForExportDialog(exportModeTitle: String, 
     DialogStyler.showStyled(this, dialog)
 }
 
+private data class IndexedExportItem(
+    val record: ForceRecord,
+    val displayLabel: String,
+    val searchKey: String
+)
+
 internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
     val allItems = displayedRecords
-    val selectedIds = HashSet<Long>()
+    val selectedIds = HashSet<Long>(allItems.size)
+
+    // تجهيز النصوص مرة واحدة لتسريع الفتح والبحث الفوري
+    val indexedItems = ArrayList<IndexedExportItem>(allItems.size)
+    for (i in allItems.indices) {
+        val r = allItems[i]
+        val nameText = r.col4.ifBlank { r.col2.ifBlank { "سجل #${i + 1}" } }
+        val subParts = when {
+            r.col3.isNotBlank() && r.col2.isNotBlank() -> "${r.col3} - ${r.col2}"
+            r.col3.isNotBlank() -> r.col3
+            r.col2.isNotBlank() -> r.col2
+            else -> ""
+        }
+        val label = if (subParts.isNotEmpty()) "$nameText ($subParts)" else nameText
+        val key = "${r.col4} ${r.col2} ${r.col3}".lowercase()
+        indexedItems.add(IndexedExportItem(r, label, key))
+    }
+
+    var filteredItems: List<IndexedExportItem> = indexedItems
 
     val wrapper = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -163,6 +192,7 @@ internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String
     val etSearchName = EditText(this).apply {
         hint = "ابحث بالاسم أو الرقم العسكري..."
         textSize = 14f
+        isSingleLine = true
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         setPadding(dpPx(12), dpPx(10), dpPx(12), dpPx(10))
         background = roundedBox("#FFFFFF", "#94A3B8", 10)
@@ -202,67 +232,74 @@ internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String
     controlsRow.addView(btnToggleAll)
     root.addView(controlsRow)
 
-    val scrollView = ScrollView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dpPx(240)
-        )
-        background = roundedBox("#FFFFFF", "#CBD5E1", 10)
-    }
-    val listContainer = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dpPx(8), dpPx(6), dpPx(8), dpPx(6))
-    }
-    scrollView.addView(listContainer)
-    root.addView(scrollView)
-    wrapper.addView(root)
-
     fun updateCountLabel() {
         tvSelectedCount.text = "المحدد: ${selectedIds.size} من ${allItems.size}"
-        btnToggleAll.text = if (selectedIds.size == allItems.size) "إلغاء تحديد الكل" else "تحديد الكل"
+        btnToggleAll.text = if (selectedIds.size == allItems.size && allItems.isNotEmpty()) "إلغاء تحديد الكل" else "تحديد الكل"
     }
 
-    fun renderFilteredList(query: String) {
-        listContainer.removeAllViews()
-        val q = query.trim()
-        val filtered = if (q.isEmpty()) allItems else allItems.filter { r ->
-            r.col4.contains(q, ignoreCase = true) ||
-            r.col2.contains(q, ignoreCase = true) ||
-            r.col3.contains(q, ignoreCase = true)
-        }
-        for ((idx, record) in filtered.withIndex()) {
-            val nameText = record.col4.ifBlank { record.col2.ifBlank { "سجل #${idx + 1}" } }
-            val subParts = listOf(record.col3, record.col2).filter { it.isNotBlank() }.joinToString(" - ")
-            val displayLabel = if (subParts.isNotEmpty()) "$nameText ($subParts)" else nameText
+    // استخدام ListView مع إعادة تدوير العناصر (View Recycling) لسرعة فائقة مع آلاف السجلات
+    val namesListView = ListView(this).apply {
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dpPx(250)
+        )
+        background = roundedBox("#FFFFFF", "#CBD5E1", 10)
+        dividerHeight = dpPx(1)
+        isFastScrollEnabled = true
+    }
 
-            val cb = CheckBox(this).apply {
-                text = displayLabel
+    val listAdapter = object : BaseAdapter() {
+        override fun getCount(): Int = filteredItems.size
+        override fun getItem(position: Int): Any = filteredItems[position]
+        override fun getItemId(position: Int): Long = filteredItems[position].record.id
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val cb = (convertView as? CheckBox) ?: CheckBox(this@showSelectNamesForExportDialog).apply {
                 textSize = 14f
                 setTextColor(Color.parseColor("#0F172A"))
-                isChecked = selectedIds.contains(record.id)
-                setPadding(dpPx(6), dpPx(8), dpPx(6), dpPx(8))
-                setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) selectedIds.add(record.id) else selectedIds.remove(record.id)
-                    updateCountLabel()
-                }
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dpPx(10), dpPx(10), dpPx(10), dpPx(10))
             }
-            listContainer.addView(cb)
-
-            val divider = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dpPx(1))
-                setBackgroundColor(Color.parseColor("#F1F5F9"))
+            val item = filteredItems[position]
+            cb.setOnCheckedChangeListener(null)
+            cb.text = item.displayLabel
+            cb.isChecked = selectedIds.contains(item.record.id)
+            cb.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) selectedIds.add(item.record.id) else selectedIds.remove(item.record.id)
+                updateCountLabel()
             }
-            listContainer.addView(divider)
+            return cb
         }
     }
+    namesListView.adapter = listAdapter
+    root.addView(namesListView)
+    wrapper.addView(root)
 
-    renderFilteredList("")
+    // تأخير البحث 180ms (Debounce) وتنفيذه في الخلفية لمنع أي تجميد أثناء الكتابة
+    val searchHandler = Handler(Looper.getMainLooper())
+    var pendingFilterRunnable: Runnable? = null
 
     etSearchName.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         override fun afterTextChanged(s: Editable?) {
-            renderFilteredList(s?.toString().orEmpty())
+            pendingFilterRunnable?.let { searchHandler.removeCallbacks(it) }
+            val query = s?.toString()?.trim()?.lowercase().orEmpty()
+            val runnable = Runnable {
+                bgExecutor.execute {
+                    val result = if (query.isEmpty()) {
+                        indexedItems
+                    } else {
+                        indexedItems.filter { it.searchKey.contains(query) }
+                    }
+                    runOnUiThread {
+                        filteredItems = result
+                        listAdapter.notifyDataSetChanged()
+                    }
+                }
+            }
+            pendingFilterRunnable = runnable
+            searchHandler.postDelayed(runnable, 180L)
         }
     })
 
@@ -270,20 +307,20 @@ internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String
         if (selectedIds.size == allItems.size) {
             selectedIds.clear()
         } else {
-            allItems.forEach { selectedIds.add(it.id) }
+            for (item in indexedItems) selectedIds.add(item.record.id)
         }
         updateCountLabel()
-        renderFilteredList(etSearchName.text.toString())
+        listAdapter.notifyDataSetChanged()
     }
 
     lateinit var dialog: AlertDialog
     val actionBar = buildDialogActionBar(
         positiveLabel = "متابعة للتصدير",
         onPositive = {
-            val chosen = allItems.filter { selectedIds.contains(it.id) }
-            if (chosen.isEmpty()) {
+            if (selectedIds.isEmpty()) {
                 Toast.makeText(this, "يرجى تحديد اسم واحد على الأقل للتصدير", Toast.LENGTH_SHORT).show()
             } else {
+                val chosen = allItems.filter { selectedIds.contains(it.id) }
                 dialog.dismiss()
                 onRecordsReady(chosen)
             }
@@ -295,6 +332,9 @@ internal fun MainActivity.showSelectNamesForExportDialog(exportModeTitle: String
     dialog = AlertDialog.Builder(this)
         .setCustomTitle(DialogStyler.createHeaderView(this, "تحديد الأسماء للتصدير", exportModeTitle))
         .setView(wrapper)
+        .setOnDismissListener {
+            pendingFilterRunnable?.let { searchHandler.removeCallbacks(it) }
+        }
         .create()
 
     DialogStyler.showStyled(this, dialog)
