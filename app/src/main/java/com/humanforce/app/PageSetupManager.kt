@@ -552,16 +552,11 @@ object PageSetupManager {
 
         detailsContainer.addView(createSectionTitle("5. نصوص تذييل الصفحة (6 أسطر متساوية البادئة)"))
         val footerHintText = StringBuilder()
-            .append("السطر الأول...").append('
-')
-            .append("السطر الثاني...").append('
-')
-            .append("السطر الثالث...").append('
-')
-            .append("السطر الرابع...").append('
-')
-            .append("السطر الخامس...").append('
-')
+            .append("السطر الأول...").append(10.toChar())
+            .append("السطر الثاني...").append(10.toChar())
+            .append("السطر الثالث...").append(10.toChar())
+            .append("السطر الرابع...").append(10.toChar())
+            .append("السطر الخامس...").append(10.toChar())
             .append("السطر السادس...")
             .toString()
 
