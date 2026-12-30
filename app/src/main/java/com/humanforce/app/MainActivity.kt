@@ -5,10 +5,17 @@ import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +34,7 @@ import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -185,10 +193,6 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         bgExecutor.shutdown()
         super.onDestroy()
-    }
-
-    internal fun dpPx(dp: Int): Int {
-        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp.toFloat(), resources.displayMetrics).toInt()
     }
 
     internal fun launchFileImport(fileType: Int, replaceExisting: Boolean) {
@@ -381,63 +385,253 @@ class MainActivity : AppCompatActivity() {
         setupDedicatedPageSetupBar()
     }
 
+    private fun createFloatingIconBadgeBackground(): Drawable {
+        val outerRing = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpPx(15).toFloat()
+            setColor(Color.parseColor("#38BDF8"))
+        }
+
+        val innerCard = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#0D2B6B"), Color.parseColor("#081B4B"))
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpPx(13).toFloat()
+            setStroke(dpPx(1), Color.parseColor("#93C5FD"))
+        }
+
+        return LayerDrawable(arrayOf(outerRing, innerCard)).apply {
+            val inset = dpPx(2)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun createModernSheetIconDrawable(sheetName: String): Drawable {
+        return object : Drawable() {
+            private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = Color.parseColor("#F8FAFC")
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.parseColor("#38BDF8")
+            }
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val w = b.width().toFloat()
+                val h = b.height().toFloat()
+                if (w <= 0f || h <= 0f) return
+
+                val cx = b.left + w * 0.5f
+                val cy = b.top + h * 0.5f
+                val u = minOf(w, h)
+                strokePaint.strokeWidth = u * 0.082f
+
+                when {
+                    // 1. الضباط: نجمتا رتبة ضابط + درع قيادي
+                    sheetName.contains("ضباط") -> {
+                        val shield = Path().apply {
+                            moveTo(cx, cy - u * 0.36f)
+                            lineTo(cx + u * 0.30f, cy - u * 0.24f)
+                            lineTo(cx + u * 0.26f, cy + u * 0.08f)
+                            quadTo(cx + u * 0.18f, cy + u * 0.28f, cx, cy + u * 0.38f)
+                            quadTo(cx - u * 0.18f, cy + u * 0.28f, cx - u * 0.26f, cy + u * 0.08f)
+                            lineTo(cx - u * 0.30f, cy - u * 0.24f)
+                            close()
+                        }
+                        canvas.drawPath(shield, strokePaint)
+                        // نجمتان ذهبيتان/زرقاوان للضباط
+                        fillPaint.color = Color.parseColor("#FBBF24")
+                        drawStar(canvas, cx, cy - u * 0.11f, u * 0.095f, fillPaint)
+                        drawStar(canvas, cx, cy + u * 0.12f, u * 0.095f, fillPaint)
+                    }
+
+                    // 2. الأفراد: مجموعة أفراد بشارات عسكرية
+                    sheetName.contains("افراد") || sheetName.contains("أفراد") -> {
+                        // الفرد الأمامي
+                        canvas.drawCircle(cx - u * 0.08f, cy - u * 0.14f, u * 0.13f, strokePaint)
+                        val frontBody = RectF(cx - u * 0.29f, cy + u * 0.05f, cx + u * 0.13f, cy + u * 0.40f)
+                        canvas.drawArc(frontBody, 180f, 180f, false, strokePaint)
+                        // الفرد الخلفي
+                        canvas.drawCircle(cx + u * 0.18f, cy - u * 0.18f, u * 0.10f, strokePaint)
+                        val backBody = RectF(cx + u * 0.04f, cy - u * 0.02f, cx + u * 0.34f, cy + u * 0.28f)
+                        canvas.drawArc(backBody, 200f, 150f, false, strokePaint)
+                    }
+
+                    // 3. الجرحى: صليب طبي + ضمادة رعاية
+                    sheetName.contains("جرحى") -> {
+                        val box = RectF(cx - u * 0.32f, cy - u * 0.28f, cx + u * 0.32f, cy + u * 0.30f)
+                        canvas.drawRoundRect(box, u * 0.10f, u * 0.10f, strokePaint)
+                        fillPaint.color = Color.parseColor("#F87171")
+                        val hBar = RectF(cx - u * 0.17f, cy - u * 0.05f, cx + u * 0.17f, cy + u * 0.07f)
+                        val vBar = RectF(cx - u * 0.06f, cy - u * 0.16f, cx + u * 0.06f, cy + u * 0.18f)
+                        canvas.drawRoundRect(hBar, u * 0.02f, u * 0.02f, fillPaint)
+                        canvas.drawRoundRect(vBar, u * 0.02f, u * 0.02f, fillPaint)
+                    }
+
+                    // 4. الشهداء: شريط تكريم + نجمة خالدة
+                    sheetName.contains("شهداء") -> {
+                        // إكليل / دائرة تكريم مفتوحة من الأعلى
+                        val wreath = RectF(cx - u * 0.32f, cy - u * 0.28f, cx + u * 0.32f, cy + u * 0.34f)
+                        canvas.drawArc(wreath, 315f, 270f, false, strokePaint)
+                        fillPaint.color = Color.parseColor("#FBBF24")
+                        drawStar(canvas, cx, cy - u * 0.02f, u * 0.16f, fillPaint)
+                    }
+
+                    // 5. المرضى: نبض القلب الطبي داخل إطار
+                    sheetName.contains("مرضى") -> {
+                        val card = RectF(cx - u * 0.33f, cy - u * 0.26f, cx + u * 0.33f, cy + u * 0.26f)
+                        canvas.drawRoundRect(card, u * 0.09f, u * 0.09f, strokePaint)
+                        strokePaint.color = Color.parseColor("#38BDF8")
+                        val pulse = Path().apply {
+                            moveTo(cx - u * 0.25f, cy)
+                            lineTo(cx - u * 0.12f, cy)
+                            lineTo(cx - u * 0.05f, cy - u * 0.15f)
+                            lineTo(cx + u * 0.04f, cy + u * 0.16f)
+                            lineTo(cx + u * 0.11f, cy - u * 0.05f)
+                            lineTo(cx + u * 0.25f, cy - u * 0.05f)
+                        }
+                        canvas.drawPath(pulse, strokePaint)
+                    }
+
+                    // 6. المتوفون: شريط حداد رسمي
+                    sheetName.contains("متوف") -> {
+                        val ribbon = Path().apply {
+                            moveTo(cx - u * 0.18f, cy + u * 0.34f)
+                            lineTo(cx + u * 0.14f, cy - u * 0.10f)
+                            quadTo(cx + u * 0.24f, cy - u * 0.32f, cx, cy - u * 0.34f)
+                            quadTo(cx - u * 0.24f, cy - u * 0.32f, cx - u * 0.14f, cy - u * 0.10f)
+                            lineTo(cx + u * 0.18f, cy + u * 0.34f)
+                        }
+                        canvas.drawPath(ribbon, strokePaint)
+                    }
+
+                    // 7. الحالات: ملف / سجل متابعة الحالات
+                    sheetName.contains("حالات") -> {
+                        val doc = RectF(cx - u * 0.26f, cy - u * 0.34f, cx + u * 0.26f, cy + u * 0.34f)
+                        canvas.drawRoundRect(doc, u * 0.07f, u * 0.07f, strokePaint)
+                        canvas.drawLine(cx - u * 0.14f, cy - u * 0.14f, cx + u * 0.14f, cy - u * 0.14f, strokePaint)
+                        canvas.drawLine(cx - u * 0.14f, cy, cx + u * 0.14f, cy, strokePaint)
+                        strokePaint.color = Color.parseColor("#38BDF8")
+                        canvas.drawLine(cx - u * 0.14f, cy + u * 0.14f, cx + u * 0.04f, cy + u * 0.14f, strokePaint)
+                    }
+
+                    else -> {
+                        canvas.drawCircle(cx, cy - u * 0.14f, u * 0.14f, strokePaint)
+                        val shoulders = RectF(cx - u * 0.28f, cy + u * 0.06f, cx + u * 0.28f, cy + u * 0.42f)
+                        canvas.drawArc(shoulders, 180f, 180f, false, strokePaint)
+                    }
+                }
+            }
+
+            private fun drawStar(canvas: Canvas, cx: Float, cy: Float, radius: Float, paint: Paint) {
+                val path = Path()
+                val innerRadius = radius * 0.42f
+                for (i in 0 until 10) {
+                    val angle = Math.toRadians((i * 36 - 90).toDouble())
+                    val r = if (i % 2 == 0) radius else innerRadius
+                    val x = (cx + Math.cos(angle) * r).toFloat()
+                    val y = (cy + Math.sin(angle) * r).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                canvas.drawPath(path, paint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                strokePaint.alpha = alpha
+                fillPaint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                strokePaint.colorFilter = colorFilter
+                fillPaint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
+    }
+
+    private fun updateFloatingSheetIcon(sheetName: String) {
+        if (!::ivSheetIcon.isInitialized) return
+        ivSheetIcon.setImageDrawable(createModernSheetIconDrawable(sheetName))
+    }
+
     private fun rearrangeSheetSpinnerWithExternalIcon() {
         try {
-            val oldSpinnerParent = comboBox1.parent as? ViewGroup ?: return
+            val spinnerParent = comboBox1.parent as? ViewGroup ?: return
             val iconParent = ivSheetIcon.parent as? ViewGroup
-
             iconParent?.removeView(ivSheetIcon)
 
-            oldSpinnerParent.post {
-                val totalW = oldSpinnerParent.width
-                if (totalW > 0) {
-                    val targetSpinnerW = (totalW * 0.80f).toInt()
-                    val lp = comboBox1.layoutParams
-                    if (lp != null) {
-                        lp.width = targetSpinnerW
-                        comboBox1.layoutParams = lp
-                    }
-                    comboBox1.dropDownWidth = targetSpinnerW
+            val spinnerIdx = spinnerParent.indexOfChild(comboBox1)
+            val oldLp = comboBox1.layoutParams as? ViewGroup.MarginLayoutParams
+            spinnerParent.removeView(comboBox1)
+
+            val rowWrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.CENTER_VERTICAL
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = oldLp?.topMargin ?: 0
+                    bottomMargin = oldLp?.bottomMargin ?: dpPx(6)
+                    marginStart = oldLp?.marginStart ?: 0
+                    marginEnd = oldLp?.marginEnd ?: 0
                 }
             }
 
-            comboBox1.background = GradientDrawable().apply {
-                cornerRadius = dpPx(12).toFloat()
-                setColor(Color.parseColor("#0284C7"))
+            comboBox1.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#0369A1"))
+            ).apply {
+                cornerRadius = dpPx(14).toFloat()
                 setStroke(dpPx(1), Color.parseColor("#7DD3FC"))
             }
+            comboBox1.elevation = dpPx(3).toFloat()
+            comboBox1.layoutParams = LinearLayout.LayoutParams(
+                0,
+                dpPx(48),
+                1f
+            )
 
-            if (oldSpinnerParent is LinearLayout && oldSpinnerParent.orientation == LinearLayout.HORIZONTAL) {
-                oldSpinnerParent.layoutDirection = View.LAYOUT_DIRECTION_RTL
-                oldSpinnerParent.gravity = Gravity.CENTER_VERTICAL
-                val iconContainer = LinearLayout(this).apply {
-                    gravity = Gravity.CENTER
-                    background = GradientDrawable().apply {
-                        cornerRadius = dpPx(12).toFloat()
-                        setColor(Color.parseColor("#E0F2FE"))
-                        setStroke(dpPx(1), Color.parseColor("#0284C7"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(dpPx(42), dpPx(42)).apply {
-                        marginStart = dpPx(8)
-                    }
+            val iconBadgeFrame = FrameLayout(this).apply {
+                background = createFloatingIconBadgeBackground()
+                elevation = dpPx(5).toFloat()
+                layoutParams = LinearLayout.LayoutParams(
+                    dpPx(50),
+                    dpPx(50)
+                ).apply {
+                    marginStart = dpPx(10)
                 }
-                ivSheetIcon.layoutParams = LinearLayout.LayoutParams(dpPx(26), dpPx(26))
-                ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
-                iconContainer.addView(ivSheetIcon)
-                oldSpinnerParent.addView(iconContainer)
-            } else {
-                val lp = android.widget.FrameLayout.LayoutParams(dpPx(40), dpPx(40)).apply {
-                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                    marginEnd = dpPx(4)
+            }
+
+            ivSheetIcon.layoutParams = FrameLayout.LayoutParams(
+                dpPx(28),
+                dpPx(28),
+                Gravity.CENTER
+            )
+            ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
+            updateFloatingSheetIcon(currentSheet)
+
+            iconBadgeFrame.addView(ivSheetIcon)
+            rowWrapper.addView(comboBox1)
+            rowWrapper.addView(iconBadgeFrame)
+
+            spinnerParent.addView(rowWrapper, spinnerIdx)
+
+            rowWrapper.post {
+                if (comboBox1.width > 0) {
+                    comboBox1.dropDownWidth = comboBox1.width
                 }
-                ivSheetIcon.background = GradientDrawable().apply {
-                    cornerRadius = dpPx(10).toFloat()
-                    setColor(Color.parseColor("#E0F2FE"))
-                    setStroke(dpPx(1), Color.parseColor("#0284C7"))
-                }
-                ivSheetIcon.setPadding(dpPx(6), dpPx(6), dpPx(6), dpPx(6))
-                ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
-                oldSpinnerParent.addView(ivSheetIcon, lp)
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -640,123 +834,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showExportOptionsDialog() {
-        if (displayedRecords.isEmpty()) {
-            Toast.makeText(this, "لا توجد بيانات في الجدول لتصديرها", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val options = arrayOf(
-            "تصدير كملف Excel (.xlsx)",
-            "تصدير كملف Word (.docx)"
-        )
-        val dialog = AlertDialog.Builder(this)
-            .setCustomTitle(DialogStyler.createHeaderView(this, "تصدير بيانات [$currentSheet]", "اختر صيغة الملف المطلوبة"))
-            .setItems(options) { _, which ->
-                val formatLabel = if (which == 0) "تصدير Excel" else "تصدير Word"
-                val executeExport = { recordsToExport: List<ForceRecord> ->
-                    promptForTableTitleDialog("$formatLabel (${recordsToExport.size} سجل)") { customTitle ->
-                        val pd = ProgressDialog(this).apply {
-                            setMessage("جاري تصدير الملف...")
-                            setCancelable(false)
-                            show()
-                        }
-                        bgExecutor.execute {
-                            try {
-                                val path = when (which) {
-                                    0 -> FileExportManager.exportToExcelXlsx(this, currentSheet, customTitle, recordsToExport)
-                                    else -> FileExportManager.exportToWordDocx(this, currentSheet, customTitle, recordsToExport)
-                                }
-                                runOnUiThread {
-                                    pd.dismiss()
-                                    Toast.makeText(this, "تم التصدير بنجاح إلى: $path", Toast.LENGTH_LONG).show()
-                                }
-                            } catch (e: Exception) {
-                                runOnUiThread {
-                                    pd.dismiss()
-                                    Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (which == 0) {
-                    chooseRecordsForExportDialog("تصدير Excel", executeExport)
-                } else {
-                    executeExport(displayedRecords)
-                }
-            }
-            .setNegativeButton("إلغاء", null)
-            .create()
-        DialogStyler.showStyled(this, dialog)
-    }
-
-    private fun showImportOptionsDialog() {
-        MainActivityDialogs.showImportDialog(
-            context = this,
-            currentSheet = currentSheet,
-            onImportSelected = { fileType, replaceExisting ->
-                launchFileImport(fileType, replaceExisting)
-            },
-            onKeepColumnsSelected = {
-                MainActivityDialogs.showSelectColumnsToKeepDialog(this, currentSheet) { keptIndices, newHeaders ->
-                    dbHelper.keepOnlySelectedColumns(currentSheet, keptIndices)
-                    SheetConfig.saveCustomHeaders(this, currentSheet, newHeaders)
-                    onColumnsStructureUpdated()
-                    Toast.makeText(this, "تم الإبقاء على ${newHeaders.size} عمود وحذف الباقي", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onRenameColumnsSelected = {
-                MainActivityDialogs.showResetAndRenameMultipleColumnsDialog(this, currentSheet) { chosenColIndices, newTitlesMap ->
-                    val headers = SheetConfig.sheets[currentSheet]?.toMutableList() ?: return@showResetAndRenameMultipleColumnsDialog
-                    for (colIdx in chosenColIndices) {
-                        dbHelper.clearColumnData(currentSheet, colIdx)
-                        val newTitle = newTitlesMap[colIdx].orEmpty()
-                        if (newTitle.isNotEmpty() && colIdx in headers.indices) {
-                            headers[colIdx] = newTitle
-                        }
-                    }
-                    SheetConfig.saveCustomHeaders(this, currentSheet, headers)
-                    bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
-                    onColumnsStructureUpdated()
-                    Toast.makeText(this, "تم مسح محتوى (${chosenColIndices.size}) عمود وتحديث عناوينها بنجاح", Toast.LENGTH_LONG).show()
-                }
-            },
-            onClearSheetSelected = {
-                MainActivityDialogs.confirmClearEntireSheetDialog(this, currentSheet) {
-                    dbHelper.clearSheetRecords(currentSheet)
-                    SheetConfig.resetSheetHeaders(this, currentSheet)
-                    bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
-                    onColumnsStructureUpdated()
-                    Toast.makeText(this, "تم حذف بيانات وعناوين كشف [$currentSheet]", Toast.LENGTH_SHORT).show()
-                }
-            }
-        )
-    }
-
-    private fun chooseRecordsForExportDialog(exportModeTitle: String, onRecordsReady: (List<ForceRecord>) -> Unit) {
-        MainActivityDialogs.chooseRecordsForExport(
-            context = this,
-            exportModeTitle = exportModeTitle,
-            displayedRecords = displayedRecords,
-            bgExecutor = bgExecutor,
-            onRecordsReady = onRecordsReady
-        )
-    }
-
-    private fun promptForTableTitleDialog(dialogTitle: String, onTitleConfirmed: (String) -> Unit) {
-        MainActivityDialogs.promptForTableTitle(
-            context = this,
-            dialogTitle = dialogTitle,
-            onTitleConfirmed = onTitleConfirmed
-        )
-    }
-
     private fun selectAndDisplayRecord(record: ForceRecord, displaySerial: Int? = null) {
         selectedRecord = record
         if (record.sheetName != currentSheet) {
             currentSheet = record.sheetName
-            ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(currentSheet))
+            updateFloatingSheetIcon(currentSheet)
             tvCurrentSheetBadge.text = currentSheet
             updateLabelsForSheet(currentSheet)
             updateFilterSpinnerOptions(currentSheet)
@@ -854,7 +936,7 @@ class MainActivity : AppCompatActivity() {
     private fun switchSheet(sheetName: String) {
         currentSheet = sheetName
         isGlobalSearchMode = false
-        ivSheetIcon.setImageResource(SheetConfig.getIconForSheet(sheetName))
+        updateFloatingSheetIcon(sheetName)
         tvCurrentSheetBadge.text = sheetName
         updateLabelsForSheet(sheetName)
         updateFilterSpinnerOptions(sheetName)
@@ -1056,6 +1138,14 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("إلغاء", null)
             .create()
         DialogStyler.showStyled(this, dialog, isDanger = true)
+    }
+
+    internal fun dpPx(dp: Int): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp.toFloat(),
+            resources.displayMetrics
+        ).toInt()
     }
 
     inner class RecordAdapter(private val items: List<ForceRecord>) : BaseAdapter() {

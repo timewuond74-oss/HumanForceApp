@@ -1,27 +1,27 @@
 package com.humanforce.app
 
-import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
-import android.provider.DocumentsContract
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -32,260 +32,223 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import java.security.MessageDigest
 
 class LoginActivity : AppCompatActivity() {
 
-    private lateinit var dbHelper: DatabaseHelper
-    private lateinit var licenseStore: LicenseStore
+    private lateinit var prefs: SharedPreferences
+    private lateinit var etUsername: EditText
+    private lateinit var etPassword: EditText
+    private lateinit var btnLogin: Button
+    private lateinit var btnFingerprint: ImageButton
+    private lateinit var tvChangeCredentials: TextView
     private var biometricCancellationSignal: CancellationSignal? = null
-    private var btnBiometricIcon: ImageButton? = null
 
-    private val restoreIntentLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri: Uri? = result.data?.data
-            if (uri != null) {
-                try {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val count = FileExportManager.restoreBackupFromStream(this, dbHelper, input)
-                        Toast.makeText(this, "تمت استعادة $count سجل بنجاح", Toast.LENGTH_LONG).show()
-                    }
-                } catch (e: Exception) {
-                    Toast.makeText(this, "فشل الاستعادة: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
+    companion object {
+        private const val PREFS_NAME = "HumanForceAuthPrefs"
+        private const val KEY_USER_HASH = "auth_username_hash"
+        private const val KEY_PASS_HASH = "auth_password_hash"
+        private const val KEY_BIOMETRIC_ENABLED = "auth_biometric_enabled"
+        private const val DEFAULT_USER = "admin"
+        private const val DEFAULT_PASS = "1234"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        licenseStore = LicenseStore(this)
-        val status = licenseStore.status()
-        if (!status.active) {
-            startActivity(Intent(this, LicenseActivity::class.java))
-            finish()
-            return
-        }
-
         setContentView(R.layout.activity_login)
 
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 901)
-        }
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        ensureDefaultCredentials()
 
-        dbHelper = DatabaseHelper(this)
-        val prefs = getSharedPreferences("AuthPrefs", Context.MODE_PRIVATE)
-        if (!prefs.contains("username")) {
-            prefs.edit().putString("username", "admin").putString("password", "1234").apply()
-        }
+        etUsername = findViewById(R.id.etUsername)
+        etPassword = findViewById(R.id.etPassword)
+        btnLogin = findViewById(R.id.btnLogin)
+        tvChangeCredentials = findViewById(R.id.tvChangeCredentials)
 
-        val tvLicenseBanner = findViewById<TextView>(R.id.tvLoginLicenseBanner)
-        if (!status.licensed) {
-            tvLicenseBanner.visibility = View.VISIBLE
-            tvLicenseBanner.text = "الفترة التجريبية المجانية — متبقي ${status.daysRemaining} يوماً"
-        } else if (status.daysRemaining <= 15) {
-            tvLicenseBanner.visibility = View.VISIBLE
-            tvLicenseBanner.setTextColor(Color.parseColor("#B31807"))
-            tvLicenseBanner.text = "تنبيه: ستنتهي فترة الاستخدام المدفوعة خلال ${status.daysRemaining} يوماً"
-        } else {
-            tvLicenseBanner.visibility = View.GONE
-        }
-
-        val etUser = findViewById<EditText>(R.id.etUsername)
-        val etPass = findViewById<EditText>(R.id.etPassword)
-        val btnLogin = findViewById<Button>(R.id.btnLogin)
-        val btnChange = findViewById<Button>(R.id.btnChangeCredentials)
-        val btnRestore = findViewById<Button>(R.id.btnRestoreBackup)
+        setupBiometricButtonNextToFields()
 
         btnLogin.setOnClickListener {
-            if (!licenseStore.status().active) {
-                startActivity(Intent(this, LicenseActivity::class.java))
-                finish()
-                return@setOnClickListener
-            }
-            val savedUser = prefs.getString("username", "admin")
-            val savedPass = prefs.getString("password", "1234")
-            if (etUser.text.toString().trim() == savedUser && etPass.text.toString().trim() == savedPass) {
-                proceedToMain()
-            } else {
-                Toast.makeText(this, "اسم المستخدم أو كلمة المرور غير صحيحة", Toast.LENGTH_SHORT).show()
-            }
+            attemptLogin()
         }
 
-        btnChange.setOnClickListener { showChangeCredentialsDialog(prefs) }
-
-        btnRestore.setOnClickListener {
-            Toast.makeText(this, "اختر ملف النسخة الاحتياطية من مجلد النسخ الاحتياطي", Toast.LENGTH_SHORT).show()
-            openBackupFolderPicker()
+        tvChangeCredentials.setOnClickListener {
+            showChangeCredentialsDialog()
         }
 
-        setupSideFingerprintButton(etUser, etPass, prefs)
-        updateBiometricIconState(prefs)
+        if (isBiometricAvailable() && prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) {
+            etUsername.postDelayed({ startBiometricPrompt() }, 300)
+        }
+    }
 
-        if (isBiometricEnabled(prefs) && canUseDeviceBiometrics()) {
-            btnLogin.postDelayed({
-                if (!isFinishing && !isDestroyed) {
-                    promptBiometricLogin(prefs)
+    override fun onPause() {
+        super.onPause()
+        biometricCancellationSignal?.cancel()
+        biometricCancellationSignal = null
+    }
+
+    private fun setupBiometricButtonNextToFields() {
+        val userParent = etUsername.parent as? ViewGroup ?: return
+        val passParent = etPassword.parent as? ViewGroup ?: return
+
+        val userFieldContainer: View = if (userParent.id != android.R.id.content && userParent !is ScrollView && userParent.childCount <= 3) {
+            userParent
+        } else {
+            etUsername
+        }
+
+        val passFieldContainer: View = if (passParent.id != android.R.id.content && passParent !is ScrollView && passParent.childCount <= 3) {
+            passParent
+        } else {
+            etPassword
+        }
+
+        val commonParent = userFieldContainer.parent as? ViewGroup
+        if (commonParent != null && commonParent == passFieldContainer.parent) {
+            val userIdx = commonParent.indexOfChild(userFieldContainer)
+            val passIdx = commonParent.indexOfChild(passFieldContainer)
+            if (userIdx >= 0 && passIdx == userIdx + 1) {
+                val userOldLp = userFieldContainer.layoutParams as? ViewGroup.MarginLayoutParams
+                val passOldLp = passFieldContainer.layoutParams as? ViewGroup.MarginLayoutParams
+
+                commonParent.removeView(userFieldContainer)
+                commonParent.removeView(passFieldContainer)
+
+                val rowLayout = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topMargin = userOldLp?.topMargin ?: 0
+                        bottomMargin = passOldLp?.bottomMargin ?: dpToPx(14)
+                        marginStart = userOldLp?.marginStart ?: 0
+                        marginEnd = userOldLp?.marginEnd ?: 0
+                    }
                 }
-            }, 350)
-        }
-    }
 
-    private fun proceedToMain() {
-        startActivity(Intent(this, MainActivity::class.java))
-        finish()
-    }
+                val fieldsColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1f
+                    )
+                }
 
-    private fun isBiometricEnabled(prefs: android.content.SharedPreferences): Boolean {
-        return prefs.getBoolean("biometric_enabled", false)
-    }
+                userFieldContainer.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    userOldLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dpToPx(12)
+                }
 
-    private fun canUseDeviceBiometrics(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bm = getSystemService(BiometricManager::class.java)
-                val res = bm?.canAuthenticate(
-                    BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                passFieldContainer.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    passOldLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
                 )
-                res == BiometricManager.BIOMETRIC_SUCCESS
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val bm = getSystemService(BiometricManager::class.java)
-                bm?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
-            } else {
-                packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+
+                fieldsColumn.addView(userFieldContainer)
+                fieldsColumn.addView(passFieldContainer)
+
+                btnFingerprint = createFingerprintButton()
+                btnFingerprint.layoutParams = LinearLayout.LayoutParams(
+                    dpToPx(66),
+                    dpToPx(66)
+                ).apply {
+                    marginStart = dpToPx(12)
+                }
+
+                rowLayout.addView(fieldsColumn)
+                rowLayout.addView(btnFingerprint)
+
+                commonParent.addView(rowLayout, userIdx)
+                updateBiometricButtonVisualState()
+                return
             }
-        } catch (_: Exception) {
-            false
         }
+
+        btnFingerprint = createFingerprintButton()
+        btnFingerprint.layoutParams = LinearLayout.LayoutParams(
+            dpToPx(66),
+            dpToPx(66)
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dpToPx(10)
+            bottomMargin = dpToPx(6)
+        }
+
+        val fallbackParent = btnLogin.parent as? ViewGroup
+        if (fallbackParent != null) {
+            val loginIndex = fallbackParent.indexOfChild(btnLogin)
+            fallbackParent.addView(btnFingerprint, loginIndex + 1)
+        }
+        updateBiometricButtonVisualState()
     }
 
-    private fun dp(v: Int): Int = TypedValue.applyDimension(
-        TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics
-    ).toInt()
-
-    private fun setupSideFingerprintButton(
-        etUser: EditText,
-        etPass: EditText,
-        prefs: android.content.SharedPreferences
-    ) {
-        if (!canUseDeviceBiometrics()) return
-        val userParent = etUser.parent as? ViewGroup ?: return
-        val passParent = etPass.parent as? ViewGroup ?: return
-        if (userParent !== passParent) return
-
-        val userIdx = userParent.indexOfChild(etUser)
-        val passIdx = userParent.indexOfChild(etPass)
-        if (userIdx < 0 || passIdx < 0) return
-
-        val userLp = etUser.layoutParams as? LinearLayout.LayoutParams
-        val passLp = etPass.layoutParams as? LinearLayout.LayoutParams
-
-        val rowContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = userLp?.topMargin ?: 0
-                bottomMargin = passLp?.bottomMargin ?: dp(12)
-                marginStart = userLp?.marginStart ?: 0
-                marginEnd = userLp?.marginEnd ?: 0
-            }
-        }
-
-        val fieldsColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                0,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                1f
-            ).apply {
-                marginEnd = dp(10)
-            }
-        }
-
-        userParent.removeView(etUser)
-        userParent.removeView(etPass)
-
-        etUser.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            userLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            bottomMargin = dp(10)
-        }
-        etPass.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            passLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-
-        fieldsColumn.addView(etUser)
-        fieldsColumn.addView(etPass)
-
-        val bioButton = ImageButton(this).apply {
+    private fun createFingerprintButton(): ImageButton {
+        return ImageButton(this).apply {
             contentDescription = "البصمة"
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.parseColor("#F1F5F9"))
-                setStroke(dp(1), Color.parseColor("#CBD5E1"))
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(64), dp(88))
-            setImageDrawable(createFingerprintDrawable(Color.parseColor("#64748B")))
+            setPadding(dpToPx(13), dpToPx(13), dpToPx(13), dpToPx(13))
+            elevation = dpToPx(4).toFloat()
+            visibility = if (isBiometricAvailable()) View.VISIBLE else View.GONE
             setOnClickListener {
-                if (!licenseStore.status().active) {
-                    startActivity(Intent(this@LoginActivity, LicenseActivity::class.java))
-                    finish()
-                    return@setOnClickListener
-                }
-                if (isBiometricEnabled(prefs)) {
-                    promptBiometricLogin(prefs)
-                } else {
-                    showEnableBiometricQuickDialog(prefs)
-                }
+                onBiometricButtonClicked()
             }
         }
-
-        rowContainer.addView(fieldsColumn)
-        rowContainer.addView(bioButton)
-
-        val insertPos = minOf(userIdx, passIdx).coerceIn(0, userParent.childCount)
-        userParent.addView(rowContainer, insertPos)
-        btnBiometricIcon = bioButton
     }
 
-    private fun updateBiometricIconState(prefs: android.content.SharedPreferences) {
-        val bioBtn = btnBiometricIcon ?: return
-        val enabled = isBiometricEnabled(prefs)
-        val iconColor = if (enabled) Color.parseColor("#475569") else Color.parseColor("#94A3B8")
-        bioBtn.setImageDrawable(createFingerprintDrawable(iconColor))
-        bioBtn.background = GradientDrawable().apply {
-            cornerRadius = dp(14).toFloat()
-            setColor(Color.parseColor(if (enabled) "#E2E8F0" else "#F8FAFC"))
-            setStroke(dp(1), Color.parseColor(if (enabled) "#94A3B8" else "#CBD5E1"))
+    private fun updateBiometricButtonVisualState() {
+        if (!::btnFingerprint.isInitialized) return
+        val enabled = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+
+        val outerRim = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(18).toFloat()
+            setColor(if (enabled) Color.parseColor("#3B82F6") else Color.parseColor("#475569"))
         }
+
+        val innerCard = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (enabled) {
+                intArrayOf(Color.parseColor("#0D2B6B"), Color.parseColor("#081B4B"))
+            } else {
+                intArrayOf(Color.parseColor("#1E293B"), Color.parseColor("#0F172A"))
+            }
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpToPx(15).toFloat()
+            setStroke(dpToPx(1), Color.parseColor("#60A5FA"))
+        }
+
+        val layerDrawable = LayerDrawable(arrayOf(outerRim, innerCard)).apply {
+            val inset = dpToPx(3)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+
+        btnFingerprint.background = layerDrawable
+        btnFingerprint.setImageDrawable(
+            createFingerprintVectorDrawable(
+                if (enabled) Color.parseColor("#F8FAFC") else Color.parseColor("#E2E8F0")
+            )
+        )
+        btnFingerprint.alpha = if (enabled) 1.0f else 0.92f
     }
 
-    private fun createFingerprintDrawable(strokeColor: Int): Drawable {
+    private fun createFingerprintVectorDrawable(strokeColor: Int): Drawable {
         return object : Drawable() {
             private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 color = strokeColor
                 strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
             }
 
             override fun draw(canvas: Canvas) {
@@ -294,44 +257,58 @@ class LoginActivity : AppCompatActivity() {
                 val h = b.height().toFloat()
                 if (w <= 0f || h <= 0f) return
 
-                val cx = b.exactCenterX()
-                val cy = b.exactCenterY()
-                val size = minOf(w, h)
-                paint.strokeWidth = (size * 0.068f).coerceAtLeast(2.2f)
+                val cx = b.left + w * 0.5f
+                val cy = b.top + h * 0.52f
+                val unit = minOf(w, h)
+                paint.strokeWidth = unit * 0.052f
 
-                val r1x = size * 0.44f
-                val r1y = size * 0.48f
-                canvas.drawArc(
-                    RectF(cx - r1x, cy - r1y, cx + r1x, cy + r1y),
-                    155f, 230f, false, paint
-                )
+                // Outer top arch
+                val r5 = RectF(cx - unit * 0.42f, cy - unit * 0.44f, cx + unit * 0.42f, cy + unit * 0.42f)
+                canvas.drawArc(r5, 200f, 140f, false, paint)
 
-                val r2x = size * 0.33f
-                val r2y = size * 0.37f
-                canvas.drawArc(
-                    RectF(cx - r2x, cy - r2y, cx + r2x, cy + r2y),
-                    145f, 250f, false, paint
-                )
+                // Fourth arch + left & right curved ridges
+                val r4 = RectF(cx - unit * 0.34f, cy - unit * 0.34f, cx + unit * 0.34f, cy + unit * 0.36f)
+                canvas.drawArc(r4, 178f, 184f, false, paint)
 
-                val r3x = size * 0.22f
-                val r3y = size * 0.26f
-                canvas.drawArc(
-                    RectF(cx - r3x, cy - r3y, cx + r3x, cy + r3y),
-                    135f, 265f, false, paint
-                )
+                // Third ridge (left and right arcs with slight bottom opening)
+                val r3 = RectF(cx - unit * 0.255f, cy - unit * 0.24f, cx + unit * 0.255f, cy + unit * 0.29f)
+                canvas.drawArc(r3, 152f, 222f, false, paint)
 
-                val r4x = size * 0.11f
-                val r4y = size * 0.15f
-                canvas.drawArc(
-                    RectF(cx - r4x, cy - r4y, cx + r4x, cy + r4y),
-                    160f, 220f, false, paint
-                )
+                // Second ridge
+                val r2 = RectF(cx - unit * 0.17f, cy - unit * 0.14f, cx + unit * 0.17f, cy + unit * 0.22f)
+                canvas.drawArc(r2, 138f, 248f, false, paint)
 
-                canvas.drawLine(cx, cy - size * 0.04f, cx, cy + size * 0.28f, paint)
-                canvas.drawLine(cx - size * 0.11f, cy + size * 0.08f, cx - size * 0.14f, cy + size * 0.36f, paint)
-                canvas.drawLine(cx + size * 0.11f, cy + size * 0.06f, cx + size * 0.15f, cy + size * 0.34f, paint)
-                canvas.drawLine(cx - size * 0.22f, cy + size * 0.12f, cx - size * 0.26f, cy + size * 0.40f, paint)
-                canvas.drawLine(cx + size * 0.22f, cy + size * 0.10f, cx + size * 0.27f, cy + size * 0.38f, paint)
+                // Inner ridge
+                val r1 = RectF(cx - unit * 0.088f, cy - unit * 0.04f, cx + unit * 0.088f, cy + unit * 0.14f)
+                canvas.drawArc(r1, 130f, 260f, false, paint)
+
+                // Center vertical ridge curving slightly at bottom
+                val corePath = Path().apply {
+                    moveTo(cx, cy + unit * 0.02f)
+                    lineTo(cx, cy + unit * 0.24f)
+                    quadTo(cx, cy + unit * 0.34f, cx - unit * 0.06f, cy + unit * 0.41f)
+                }
+                canvas.drawPath(corePath, paint)
+
+                // Lower right curved tail ridges
+                val rightTail1 = Path().apply {
+                    moveTo(cx + unit * 0.14f, cy + unit * 0.14f)
+                    quadTo(cx + unit * 0.13f, cy + unit * 0.30f, cx + unit * 0.05f, cy + unit * 0.42f)
+                }
+                canvas.drawPath(rightTail1, paint)
+
+                val rightTail2 = Path().apply {
+                    moveTo(cx + unit * 0.23f, cy + unit * 0.10f)
+                    quadTo(cx + unit * 0.24f, cy + unit * 0.26f, cx + unit * 0.16f, cy + unit * 0.38f)
+                }
+                canvas.drawPath(rightTail2, paint)
+
+                // Lower left curved tail ridge
+                val leftTail = Path().apply {
+                    moveTo(cx - unit * 0.19f, cy + unit * 0.16f)
+                    quadTo(cx - unit * 0.19f, cy + unit * 0.29f, cx - unit * 0.14f, cy + unit * 0.37f)
+                }
+                canvas.drawPath(leftTail, paint)
             }
 
             override fun setAlpha(alpha: Int) {
@@ -347,50 +324,80 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun showEnableBiometricQuickDialog(prefs: android.content.SharedPreferences) {
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+    private fun isBiometricAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val bm = getSystemService(BiometricManager::class.java) ?: return false
+                val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                } else {
+                    @Suppress("DEPRECATION")
+                    bm.canAuthenticate()
+                }
+                res == BiometricManager.BIOMETRIC_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                val fm = getSystemService(android.hardware.fingerprint.FingerprintManager::class.java)
+                @Suppress("DEPRECATION")
+                fm != null && fm.isHardwareDetected && fm.hasEnrolledFingerprints()
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun onBiometricButtonClicked() {
+        if (!isBiometricAvailable()) {
+            Toast.makeText(this, "مستشعر البصمة غير متوفر أو غير مسجل على الجهاز", Toast.LENGTH_SHORT).show()
+            return
         }
 
-        val content = LinearLayout(this).apply {
+        val isEnabled = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+        if (!isEnabled) {
+            showEnableBiometricDialog()
+        } else {
+            startBiometricPrompt()
+        }
+    }
+
+    private fun showEnableBiometricDialog() {
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(14), dp(18), dp(10))
+            setPadding(dpToPx(20), dpToPx(16), dpToPx(20), dpToPx(16))
         }
 
-        val infoTv = TextView(this).apply {
-            text = "لتفعيل الدخول السريع بالبصمة، يرجى إدخال كلمة المرور الحالية للتأكيد:"
+        val tvHint = TextView(this).apply {
+            text = "لتفعيل تسجيل الدخول بالبصمة لأول مرة، يرجى تأكيد كلمة المرور الحالية:"
             textSize = 14f
-            setTextColor(Color.parseColor("#1E293B"))
-            setPadding(0, 0, 0, dp(10))
+            setTextColor(Color.parseColor("#334155"))
+            setPadding(0, 0, 0, dpToPx(12))
         }
 
-        val passEt = EditText(this).apply {
-            hint = "كلمة المرور الحالية"
-            gravity = Gravity.CENTER
-            textSize = 14.5f
+        val etConfirmPass = EditText(this).apply {
+            hint = "أدخل كلمة المرور الحالية"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            gravity = Gravity.CENTER
+            textSize = 15f
+            setTextColor(Color.parseColor("#0F172A"))
+            setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
             background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = dp(10).toFloat()
-                setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                cornerRadius = dpToPx(10).toFloat()
+                setColor(Color.parseColor("#F8FAFC"))
+                setStroke(dpToPx(1), Color.parseColor("#CBD5E1"))
             }
         }
 
-        content.addView(infoTv)
-        content.addView(passEt)
-        wrapper.addView(content)
-
-        lateinit var dialog: AlertDialog
-
-        val actionBar = LinearLayout(this).apply {
+        val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(10), dp(14), dp(12))
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dpToPx(16)
+            }
         }
 
         val btnActivate = Button(this).apply {
@@ -399,27 +406,12 @@ class LoginActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             isAllCaps = false
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(Color.parseColor("#0284C7"))
+                cornerRadius = dpToPx(10).toFloat()
+                setColor(Color.parseColor("#0D2B6B"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
-                marginEnd = dp(8)
-            }
-            setOnClickListener {
-                val savedPass = prefs.getString("password", "1234")
-                if (passEt.text.toString().trim() != savedPass) {
-                    Toast.makeText(this@LoginActivity, "كلمة المرور غير صحيحة", Toast.LENGTH_SHORT).show()
-                } else {
-                    prefs.edit().putBoolean("biometric_enabled", true).apply()
-                    updateBiometricIconState(prefs)
-                    dialog.dismiss()
-                    Toast.makeText(this@LoginActivity, "تم تفعيل الدخول بالبصمة بنجاح", Toast.LENGTH_SHORT).show()
-                    promptBiometricLogin(prefs)
-                }
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1f).apply {
+                marginEnd = dpToPx(8)
             }
         }
 
@@ -427,78 +419,80 @@ class LoginActivity : AppCompatActivity() {
             text = "إلغاء"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#1E293B"))
+            setTextColor(Color.parseColor("#334155"))
             isAllCaps = false
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpToPx(10).toFloat()
                 setColor(Color.parseColor("#E2E8F0"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
-            setOnClickListener { dialog.dismiss() }
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(44), 1f)
         }
 
-        actionBar.addView(btnActivate)
-        actionBar.addView(btnCancel)
-        wrapper.addView(actionBar)
+        actionsRow.addView(btnActivate)
+        actionsRow.addView(btnCancel)
 
-        dialog = AlertDialog.Builder(this)
-            .setCustomTitle(DialogStyler.createHeaderView(this, "تفعيل المصادقة بالبصمة", "تسجيل دخول سريع وآمن ببصمة الإصبع"))
-            .setView(wrapper)
+        container.addView(tvHint)
+        container.addView(etConfirmPass)
+        container.addView(actionsRow)
+
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(DialogStyler.createHeaderView(this, "تفعيل الدخول بالبصمة", "حماية سريعة وآمنة"))
+            .setView(container)
             .create()
+
+        btnActivate.setOnClickListener {
+            val enteredPass = etConfirmPass.text.toString().trim()
+            val savedPassHash = prefs.getString(KEY_PASS_HASH, "") ?: ""
+            if (sha256(enteredPass) != savedPassHash) {
+                Toast.makeText(this, "كلمة المرور غير صحيحة!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, true).apply()
+            updateBiometricButtonVisualState()
+            dialog.dismiss()
+            Toast.makeText(this, "تم تفعيل الدخول بالبصمة", Toast.LENGTH_SHORT).show()
+            startBiometricPrompt()
+        }
+
+        btnCancel.setOnClickListener {
+            dialog.dismiss()
+        }
 
         DialogStyler.showStyled(this, dialog)
     }
 
-    private fun promptBiometricLogin(prefs: android.content.SharedPreferences) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            Toast.makeText(this, "جهازك لا يدعم المصادقة بالبصمة", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!canUseDeviceBiometrics()) {
-            Toast.makeText(this, "يرجى تسجيل بصمة في إعدادات الهاتف أولاً", Toast.LENGTH_LONG).show()
-            return
-        }
-
+    private fun startBiometricPrompt() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         try {
             biometricCancellationSignal?.cancel()
-            val cancellationSignal = CancellationSignal()
-            biometricCancellationSignal = cancellationSignal
+            val cancelSignal = CancellationSignal()
+            biometricCancellationSignal = cancelSignal
 
-            val builder = BiometricPrompt.Builder(this)
+            val prompt = BiometricPrompt.Builder(this)
                 .setTitle("تسجيل الدخول بالبصمة")
                 .setSubtitle("إدارة القوى البشرية")
-                .setDescription("ضع إصبعك على مستشعر البصمة للمتابعة")
-                .setNegativeButton(
-                    "استخدام كلمة المرور",
-                    ContextCompat.getMainExecutor(this)
-                ) { _, _ ->
-                    cancellationSignal.cancel()
+                .setDescription("ضع إصبعك على مستشعر البصمة للدخول")
+                .setNegativeButton("استخدام كلمة المرور", mainExecutor) { _, _ ->
+                    // User chose password entry
                 }
+                .build()
 
-            val prompt = builder.build()
             prompt.authenticate(
-                cancellationSignal,
-                ContextCompat.getMainExecutor(this),
+                cancelSignal,
+                mainExecutor,
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
                         super.onAuthenticationSucceeded(result)
                         runOnUiThread {
-                            Toast.makeText(this@LoginActivity, "تم التحقق من البصمة بنجاح", Toast.LENGTH_SHORT).show()
-                            proceedToMain()
+                            proceedAfterAuthentication()
                         }
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                         super.onAuthenticationError(errorCode, errString)
-                        if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED &&
-                            errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
-                            errorCode != 13
-                        ) {
+                        if (errorCode != 10 && errorCode != 13 && !errString.isNullOrBlank()) {
                             runOnUiThread {
-                                Toast.makeText(this@LoginActivity, errString ?: "تعذر التحقق بالبصمة", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@LoginActivity, errString, Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -506,7 +500,7 @@ class LoginActivity : AppCompatActivity() {
                     override fun onAuthenticationFailed() {
                         super.onAuthenticationFailed()
                         runOnUiThread {
-                            Toast.makeText(this@LoginActivity, "البصمة غير مطابقة، حاول مرة أخرى", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@LoginActivity, "لم تتطابق البصمة، حاول مرة أخرى", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -516,171 +510,240 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun openBackupFolderPicker() {
-        try {
-            FileExportManager.getAppSubFolder(this, "النسخ الاحتياطي")
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val docId = "primary:ادارة القوى البشرية/النسخ الاحتياطي"
-                    val initialUri = DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents",
-                        docId
-                    )
-                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
-                }
-            }
-            restoreIntentLauncher.launch(intent)
-        } catch (e: Exception) {
-            val fallbackIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-            }
-            restoreIntentLauncher.launch(fallbackIntent)
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        biometricCancellationSignal?.cancel()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (::licenseStore.isInitialized && !licenseStore.status().active) {
+    private fun proceedAfterAuthentication() {
+        if (LicenseManager.isLicenseValid(this)) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish()
+        } else {
             startActivity(Intent(this, LicenseActivity::class.java))
             finish()
         }
     }
 
-    private fun showChangeCredentialsDialog(prefs: android.content.SharedPreferences) {
-        fun styledInput(hintText: String, isPassword: Boolean = false): EditText {
+    private fun ensureDefaultCredentials() {
+        if (!prefs.contains(KEY_USER_HASH) || !prefs.contains(KEY_PASS_HASH)) {
+            prefs.edit()
+                .putString(KEY_USER_HASH, sha256(DEFAULT_USER))
+                .putString(KEY_PASS_HASH, sha256(DEFAULT_PASS))
+                .apply()
+        }
+    }
+
+    private fun attemptLogin() {
+        val enteredUser = etUsername.text.toString().trim()
+        val enteredPass = etPassword.text.toString().trim()
+
+        if (enteredUser.isEmpty() || enteredPass.isEmpty()) {
+            Toast.makeText(this, "يرجى إدخال اسم المستخدم وكلمة المرور", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val savedUserHash = prefs.getString(KEY_USER_HASH, "") ?: ""
+        val savedPassHash = prefs.getString(KEY_PASS_HASH, "") ?: ""
+
+        if (sha256(enteredUser) == savedUserHash && sha256(enteredPass) == savedPassHash) {
+            proceedAfterAuthentication()
+        } else {
+            Toast.makeText(this, "اسم المستخدم أو كلمة المرور غير صحيحة!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showChangeCredentialsDialog() {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dpToPx(20), dpToPx(14), dpToPx(20), dpToPx(16))
+        }
+        scroll.addView(container)
+
+        val fieldBg = {
+            GradientDrawable().apply {
+                cornerRadius = dpToPx(10).toFloat()
+                setColor(Color.parseColor("#F8FAFC"))
+                setStroke(dpToPx(1), Color.parseColor("#CBD5E1"))
+            }
+        }
+
+        fun makeInput(hintText: String, isPassword: Boolean): EditText {
             return EditText(this).apply {
                 hint = hintText
+                inputType = if (isPassword) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT
+                }
                 gravity = Gravity.CENTER
                 textSize = 14.5f
-                if (isPassword) {
-                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(Color.parseColor("#0F172A"))
+                setHintTextColor(Color.parseColor("#64748B"))
+                background = fieldBg()
+                setPadding(dpToPx(12), dpToPx(12), dpToPx(12), dpToPx(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = dpToPx(10)
                 }
-                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+        }
+
+        val etOldUser = makeInput("اسم المستخدم الحالي", isPassword = false)
+        val etOldPass = makeInput("كلمة المرور الحالية", isPassword = true)
+        val etNewUser = makeInput("اسم المستخدم الجديد", isPassword = false)
+        val etNewPass = makeInput("كلمة المرور الجديدة (4 أحرف على الأقل)", isPassword = true)
+        val etConfirmPass = makeInput("تأكيد كلمة المرور الجديدة", isPassword = true)
+
+        container.addView(etOldUser)
+        container.addView(etOldPass)
+        container.addView(etNewUser)
+        container.addView(etNewPass)
+        container.addView(etConfirmPass)
+
+        if (isBiometricAvailable()) {
+            val bioRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
                 background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = dp(10).toFloat()
-                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                    cornerRadius = dpToPx(10).toFloat()
+                    setColor(Color.parseColor("#EFF6FF"))
+                    setStroke(dpToPx(1), Color.parseColor("#BFDBFE"))
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
+                ).apply {
+                    topMargin = dpToPx(2)
+                    bottomMargin = dpToPx(12)
+                }
             }
+
+            val tvBioLabel = TextView(this).apply {
+                text = "تفعيل تسجيل الدخول بالبصمة"
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#1E3A8A"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val swBiometric = Switch(this).apply {
+                isChecked = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+                setOnCheckedChangeListener { _, isChecked ->
+                    prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, isChecked).apply()
+                    updateBiometricButtonVisualState()
+                }
+            }
+
+            bioRow.addView(tvBioLabel)
+            bioRow.addView(swBiometric)
+            container.addView(bioRow)
         }
 
-        val wrapper = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(16), dp(18), dp(8))
-        }
-        val oldPassEt = styledInput("كلمة المرور الحالية", isPassword = true)
-        val newUserEt = styledInput("اسم المستخدم الجديد")
-        val newPassEt = styledInput("كلمة المرور الجديدة", isPassword = true)
-        layout.addView(oldPassEt)
-        layout.addView(newUserEt)
-        layout.addView(newPassEt)
-
-        val biometricSwitch = Switch(this).apply {
-            text = "تفعيل تسجيل الدخول بالبصمة"
-            isChecked = isBiometricEnabled(prefs)
-            isEnabled = canUseDeviceBiometrics()
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(dp(4), dp(6), dp(4), dp(6))
-        }
-        if (canUseDeviceBiometrics()) {
-            layout.addView(biometricSwitch)
-        }
-
-        wrapper.addView(layout)
-
-        lateinit var dialog: AlertDialog
-
-        val actionBar = LinearLayout(this).apply {
+        val buttonsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER
-            setPadding(dp(14), dp(10), dp(14), dp(12))
-            setBackgroundColor(Color.parseColor("#F1F5F9"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dpToPx(6)
+            }
         }
 
         val btnSave = Button(this).apply {
             text = "حفظ التغييرات"
-            textSize = 14f
+            textSize = 14.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             isAllCaps = false
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpToPx(10).toFloat()
                 setColor(Color.parseColor("#0284C7"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
-                marginEnd = dp(8)
-            }
-            setOnClickListener {
-                val currentPass = prefs.getString("password", "1234")
-                val newUser = newUserEt.text.toString().trim()
-                val newPass = newPassEt.text.toString().trim()
-                if (oldPassEt.text.toString().trim() != currentPass) {
-                    Toast.makeText(this@LoginActivity, "كلمة المرور الحالية غير صحيحة", Toast.LENGTH_SHORT).show()
-                } else if (newUser.isEmpty() || newPass.isEmpty()) {
-                    Toast.makeText(this@LoginActivity, "يرجى ملء جميع الحقول", Toast.LENGTH_SHORT).show()
-                } else {
-                    prefs.edit()
-                        .putString("username", newUser)
-                        .putString("password", newPass)
-                        .putBoolean("biometric_enabled", biometricSwitch.isChecked)
-                        .apply()
-                    updateBiometricIconState(prefs)
-                    Toast.makeText(this@LoginActivity, "تم تحديث بيانات الدخول بنجاح", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                }
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(46), 1.3f).apply {
+                marginEnd = dpToPx(8)
             }
         }
 
         val btnCancel = Button(this).apply {
             text = "إلغاء"
-            textSize = 14f
+            textSize = 14.5f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#1E293B"))
+            setTextColor(Color.parseColor("#334155"))
             isAllCaps = false
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(12), dp(10), dp(12), dp(10))
             background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
+                cornerRadius = dpToPx(10).toFloat()
                 setColor(Color.parseColor("#E2E8F0"))
             }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
-            setOnClickListener { dialog.dismiss() }
+            layoutParams = LinearLayout.LayoutParams(0, dpToPx(46), 1f)
         }
 
-        actionBar.addView(btnSave)
-        actionBar.addView(btnCancel)
-        wrapper.addView(actionBar)
+        buttonsRow.addView(btnSave)
+        buttonsRow.addView(btnCancel)
+        container.addView(buttonsRow)
 
-        dialog = AlertDialog.Builder(this)
-            .setCustomTitle(DialogStyler.createHeaderView(this, "تغيير بيانات الدخول", "تحديث اسم المستخدم وكلمة المرور والبصمة"))
-            .setView(wrapper)
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(DialogStyler.createHeaderView(this, "تغيير بيانات الدخول", "تحديث اسم المستخدم وكلمة المرور"))
+            .setView(scroll)
             .create()
 
+        btnSave.setOnClickListener {
+            val oldU = etOldUser.text.toString().trim()
+            val oldP = etOldPass.text.toString().trim()
+            val newU = etNewUser.text.toString().trim()
+            val newP = etNewPass.text.toString().trim()
+            val confP = etConfirmPass.text.toString().trim()
+
+            val savedUserHash = prefs.getString(KEY_USER_HASH, "") ?: ""
+            val savedPassHash = prefs.getString(KEY_PASS_HASH, "") ?: ""
+
+            if (sha256(oldU) != savedUserHash || sha256(oldP) != savedPassHash) {
+                Toast.makeText(this, "بيانات الدخول الحالية غير صحيحة!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newU.length < 3) {
+                Toast.makeText(this, "اسم المستخدم الجديد يجب أن يكون 3 أحرف على الأقل", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newP.length < 4) {
+                Toast.makeText(this, "كلمة المرور الجديدة يجب أن تكون 4 أحرف على الأقل", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (newP != confP) {
+                Toast.makeText(this, "كلمة المرور الجديدة وتأكيدها غير متطابقتين!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
+            prefs.edit()
+                .putString(KEY_USER_HASH, sha256(newU))
+                .putString(KEY_PASS_HASH, sha256(newP))
+                .apply()
+
+            Toast.makeText(this, "تم حفظ بيانات الدخول الجديدة بنجاح", Toast.LENGTH_LONG).show()
+            dialog.dismiss()
+        }
+
+        btnCancel.setOnClickListener {
+            dialog.dismiss()
+        }
+
         DialogStyler.showStyled(this, dialog)
+    }
+
+    private fun dpToPx(dp: Int): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 }
