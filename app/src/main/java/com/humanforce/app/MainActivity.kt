@@ -8,13 +8,17 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -53,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnScrollTop: Button
     private lateinit var comboBox1: Spinner
     private lateinit var ivSheetIcon: ImageView
+    private lateinit var rightIconCard: FrameLayout
     private lateinit var tvCurrentSheetBadge: TextView
     private lateinit var btnPageSetup: Button
     private lateinit var etSearchQuery: EditText
@@ -380,32 +385,47 @@ class MainActivity : AppCompatActivity() {
         inputBoxes = baseInputs.toMutableList()
 
         rearrangeSheetSpinnerWithRightExternalIcon()
-        styleFilterAndSortSpinners()
+        unwrapAndStyleFilterAndSortSpinners()
         setupDedicatedPageSetupBar()
     }
 
-    private fun createExternalBadgeCardBackground(): Drawable {
-        return GradientDrawable(
+    private fun createSheetCardBackground(sheetName: String): Drawable {
+        val (tintTop, tintBottom, borderCol) = when {
+            sheetName.contains("ضباط") -> Triple("#F0F9FF", "#E0F2FE", "#7DD3FC")
+            sheetName.contains("افراد") || sheetName.contains("أفراد") -> Triple("#F0FDF4", "#DCFCE7", "#86EFAC")
+            sheetName.contains("جرحى") -> Triple("#FEF2F2", "#FEE2E2", "#FCA5A5")
+            sheetName.contains("شهداء") -> Triple("#FFFBEB", "#FEF3C7", "#FCD34D")
+            sheetName.contains("مرضى") -> Triple("#EFF6FF", "#DBEAFE", "#93C5FD")
+            sheetName.contains("متوف") -> Triple("#F8FAFC", "#E2E8F0", "#94A3B8")
+            sheetName.contains("حالات") -> Triple("#F5F3FF", "#EDE9FE", "#C4B5FD")
+            else -> Triple("#FFFFFF", "#F1F5F9", "#CBD5E1")
+        }
+
+        val outerBorder = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpPx(15).toFloat()
+            setColor(Color.parseColor(borderCol))
+        }
+        val innerSurface = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#F1F5F9"))
+            intArrayOf(Color.parseColor(tintTop), Color.parseColor(tintBottom))
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpPx(14).toFloat()
-            setStroke(dpPx(1), Color.parseColor("#CBD5E1"))
+            cornerRadius = dpPx(13.5f.toInt()).toFloat()
+        }
+        return LayerDrawable(arrayOf(outerBorder, innerSurface)).apply {
+            val inset = dpPx(1)
+            setLayerInset(1, inset, inset, inset, inset)
         }
     }
 
-    private fun createModernSheetIconDrawable(sheetName: String): Drawable {
+    private fun createLuxurySheetIconDrawable(sheetName: String): Drawable {
         return object : Drawable() {
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                color = Color.parseColor("#0284C7")
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
-            }
-            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.parseColor("#0284C7")
             }
 
             override fun draw(canvas: Canvas) {
@@ -417,104 +437,229 @@ class MainActivity : AppCompatActivity() {
                 val cx = b.left + w * 0.5f
                 val cy = b.top + h * 0.5f
                 val u = minOf(w, h)
-                strokePaint.strokeWidth = u * 0.085f
+
+                // هالة ضوئية ناعمة في الخلفية تعطي عمقاً احترافياً ثلاثي الأبعاد
+                fillPaint.shader = RadialGradient(
+                    cx, cy, u * 0.48f,
+                    intArrayOf(Color.argb(42, 14, 165, 233), Color.TRANSPARENT),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(cx, cy, u * 0.48f, fillPaint)
+                fillPaint.shader = null
 
                 when {
-                    // 1. الضباط: درع قيادي أزرق + نجمتان ذهبيتان
+                    // 1. الضباط: درع ملكي متدرج الأزرق الكحلي + نجمتان ذهبيتان ثلاثية الأبعاد
                     sheetName.contains("ضباط") -> {
-                        strokePaint.color = Color.parseColor("#0369A1")
                         val shield = Path().apply {
-                            moveTo(cx, cy - u * 0.36f)
-                            lineTo(cx + u * 0.30f, cy - u * 0.24f)
-                            lineTo(cx + u * 0.26f, cy + u * 0.08f)
-                            quadTo(cx + u * 0.18f, cy + u * 0.28f, cx, cy + u * 0.38f)
-                            quadTo(cx - u * 0.18f, cy + u * 0.28f, cx - u * 0.26f, cy + u * 0.08f)
-                            lineTo(cx - u * 0.30f, cy - u * 0.24f)
+                            moveTo(cx, cy - u * 0.39f)
+                            lineTo(cx + u * 0.32f, cy - u * 0.26f)
+                            lineTo(cx + u * 0.28f, cy + u * 0.08f)
+                            quadTo(cx + u * 0.20f, cy + u * 0.30f, cx, cy + u * 0.41f)
+                            quadTo(cx - u * 0.20f, cy + u * 0.30f, cx - u * 0.28f, cy + u * 0.08f)
+                            lineTo(cx - u * 0.32f, cy - u * 0.26f)
                             close()
                         }
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.39f, cx, cy + u * 0.41f,
+                            intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#1E3A8A")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        canvas.drawPath(shield, fillPaint)
+                        fillPaint.shader = null
+
+                        // حد ذهبي داخلي للدرع
+                        strokePaint.color = Color.parseColor("#FBBF24")
+                        strokePaint.strokeWidth = u * 0.045f
                         canvas.drawPath(shield, strokePaint)
-                        fillPaint.color = Color.parseColor("#D97706")
-                        drawStar(canvas, cx, cy - u * 0.11f, u * 0.095f, fillPaint)
-                        drawStar(canvas, cx, cy + u * 0.12f, u * 0.095f, fillPaint)
+
+                        // نجمتا الضباط الذهبيتان
+                        fillPaint.color = Color.parseColor("#FDE047")
+                        drawStar(canvas, cx, cy - u * 0.12f, u * 0.105f, fillPaint)
+                        drawStar(canvas, cx, cy + u * 0.13f, u * 0.105f, fillPaint)
                     }
 
-                    // 2. الأفراد: مجموعة أفراد بشارات
+                    // 2. الأفراد: تشكيل أفراد عسكري متدرج الأخضر الزمردي مع شارة التميز
                     sheetName.contains("افراد") || sheetName.contains("أفراد") -> {
-                        strokePaint.color = Color.parseColor("#15803D")
-                        canvas.drawCircle(cx - u * 0.08f, cy - u * 0.14f, u * 0.13f, strokePaint)
-                        val frontBody = RectF(cx - u * 0.29f, cy + u * 0.05f, cx + u * 0.13f, cy + u * 0.40f)
-                        canvas.drawArc(frontBody, 180f, 180f, false, strokePaint)
-                        canvas.drawCircle(cx + u * 0.18f, cy - u * 0.18f, u * 0.10f, strokePaint)
-                        val backBody = RectF(cx + u * 0.04f, cy - u * 0.02f, cx + u * 0.34f, cy + u * 0.28f)
-                        canvas.drawArc(backBody, 200f, 150f, false, strokePaint)
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.35f, cx, cy + u * 0.38f,
+                            intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#047857")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        // الفرد الثاني (يمين خلف)
+                        canvas.drawCircle(cx + u * 0.18f, cy - u * 0.15f, u * 0.11f, fillPaint)
+                        val backTorso = Path().apply {
+                            moveTo(cx + u * 0.03f, cy + u * 0.28f)
+                            quadTo(cx + u * 0.04f, cy + u * 0.01f, cx + u * 0.18f, cy + u * 0.01f)
+                            quadTo(cx + u * 0.33f, cy + u * 0.01f, cx + u * 0.35f, cy + u * 0.28f)
+                            close()
+                        }
+                        canvas.drawPath(backTorso, fillPaint)
+
+                        // الفرد الرئيسي (يسار أمام)
+                        canvas.drawCircle(cx - u * 0.09f, cy - u * 0.18f, u * 0.145f, fillPaint)
+                        val frontTorso = Path().apply {
+                            moveTo(cx - u * 0.33f, cy + u * 0.35f)
+                            quadTo(cx - u * 0.31f, cy + u * 0.02f, cx - u * 0.09f, cy + u * 0.02f)
+                            quadTo(cx + u * 0.13f, cy + u * 0.02f, cx + u * 0.15f, cy + u * 0.35f)
+                            close()
+                        }
+                        canvas.drawPath(frontTorso, fillPaint)
+                        fillPaint.shader = null
+
+                        // شارة رتبة ذهبية على الصدر
+                        strokePaint.color = Color.parseColor("#FDE047")
+                        strokePaint.strokeWidth = u * 0.055f
+                        val chevron = Path().apply {
+                            moveTo(cx - u * 0.16f, cy + u * 0.17f)
+                            lineTo(cx - u * 0.09f, cy + u * 0.23f)
+                            lineTo(cx - u * 0.02f, cy + u * 0.17f)
+                        }
+                        canvas.drawPath(chevron, strokePaint)
                     }
 
-                    // 3. الجرحى: صندوق إسعاف بصليب طبي أحمر
+                    // 3. الجرحى: حقيبة رعاية طبية حمراء متدرجة مع صليب أبيض بارز
                     sheetName.contains("جرحى") -> {
-                        strokePaint.color = Color.parseColor("#DC2626")
-                        val box = RectF(cx - u * 0.32f, cy - u * 0.28f, cx + u * 0.32f, cy + u * 0.30f)
-                        canvas.drawRoundRect(box, u * 0.10f, u * 0.10f, strokePaint)
-                        fillPaint.color = Color.parseColor("#DC2626")
-                        val hBar = RectF(cx - u * 0.17f, cy - u * 0.05f, cx + u * 0.17f, cy + u * 0.07f)
-                        val vBar = RectF(cx - u * 0.06f, cy - u * 0.16f, cx + u * 0.06f, cy + u * 0.18f)
-                        canvas.drawRoundRect(hBar, u * 0.02f, u * 0.02f, fillPaint)
-                        canvas.drawRoundRect(vBar, u * 0.02f, u * 0.02f, fillPaint)
+                        // مقبض الحقيبة
+                        strokePaint.color = Color.parseColor("#991B1B")
+                        strokePaint.strokeWidth = u * 0.07f
+                        val handle = RectF(cx - u * 0.14f, cy - u * 0.35f, cx + u * 0.14f, cy - u * 0.20f)
+                        canvas.drawRoundRect(handle, u * 0.05f, u * 0.05f, strokePaint)
+
+                        // جسم الحقيبة الطبي
+                        val bag = RectF(cx - u * 0.35f, cy - u * 0.23f, cx + u * 0.35f, cy + u * 0.33f)
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.23f, cx, cy + u * 0.33f,
+                            intArrayOf(Color.parseColor("#EF4444"), Color.parseColor("#B91C1C")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        canvas.drawRoundRect(bag, u * 0.12f, u * 0.12f, fillPaint)
+                        fillPaint.shader = null
+
+                        // الصليب الطبي الأبيض النقي
+                        fillPaint.color = Color.WHITE
+                        val hBar = RectF(cx - u * 0.18f, cy - u * 0.01f, cx + u * 0.18f, cy + u * 0.11f)
+                        val vBar = RectF(cx - u * 0.06f, cy - u * 0.13f, cx + u * 0.06f, cy + u * 0.23f)
+                        canvas.drawRoundRect(hBar, u * 0.03f, u * 0.03f, fillPaint)
+                        canvas.drawRoundRect(vBar, u * 0.03f, u * 0.03f, fillPaint)
                     }
 
-                    // 4. الشهداء: إكليل تكريم ذهبي ونجمة خالدة
+                    // 4. الشهداء: ميدالية تكريم ذهبية متوهجة مع إكليل غار ونجمة خالدة
                     sheetName.contains("شهداء") -> {
-                        strokePaint.color = Color.parseColor("#B45309")
-                        val wreath = RectF(cx - u * 0.32f, cy - u * 0.28f, cx + u * 0.32f, cy + u * 0.34f)
-                        canvas.drawArc(wreath, 315f, 270f, false, strokePaint)
-                        fillPaint.color = Color.parseColor("#D97706")
-                        drawStar(canvas, cx, cy - u * 0.02f, u * 0.16f, fillPaint)
+                        // إكليل الغار الذهبي
+                        strokePaint.color = Color.parseColor("#D97706")
+                        strokePaint.strokeWidth = u * 0.075f
+                        val wreath = RectF(cx - u * 0.34f, cy - u * 0.30f, cx + u * 0.34f, cy + u * 0.34f)
+                        canvas.drawArc(wreath, 310f, 280f, false, strokePaint)
+
+                        // قرص ذهبي داخلي
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.22f, cx, cy + u * 0.24f,
+                            intArrayOf(Color.parseColor("#F59E0B"), Color.parseColor("#B45309")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        canvas.drawCircle(cx, cy + u * 0.02f, u * 0.21f, fillPaint)
+                        fillPaint.shader = null
+
+                        // نجمة بيضاء لامعة في المنتصف
+                        fillPaint.color = Color.WHITE
+                        drawStar(canvas, cx, cy + u * 0.02f, u * 0.14f, fillPaint)
                     }
 
-                    // 5. المرضى: شاشة نبض طبي
+                    // 5. المرضى: قلب رعاية طبية متدرج مع خط نبض حيوي أبيض
                     sheetName.contains("مرضى") -> {
-                        strokePaint.color = Color.parseColor("#0284C7")
-                        val card = RectF(cx - u * 0.33f, cy - u * 0.26f, cx + u * 0.33f, cy + u * 0.26f)
-                        canvas.drawRoundRect(card, u * 0.09f, u * 0.09f, strokePaint)
-                        strokePaint.color = Color.parseColor("#E11D48")
+                        val heart = Path().apply {
+                            moveTo(cx, cy + u * 0.34f)
+                            cubicTo(cx - u * 0.44f, cy + u * 0.08f, cx - u * 0.42f, cy - u * 0.34f, cx, cy - u * 0.14f)
+                            cubicTo(cx + u * 0.42f, cy - u * 0.34f, cx + u * 0.44f, cy + u * 0.08f, cx, cy + u * 0.34f)
+                            close()
+                        }
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.28f, cx, cy + u * 0.34f,
+                            intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#1D4ED8")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        canvas.drawPath(heart, fillPaint)
+                        fillPaint.shader = null
+
+                        strokePaint.color = Color.WHITE
+                        strokePaint.strokeWidth = u * 0.065f
                         val pulse = Path().apply {
-                            moveTo(cx - u * 0.25f, cy)
-                            lineTo(cx - u * 0.12f, cy)
-                            lineTo(cx - u * 0.05f, cy - u * 0.15f)
-                            lineTo(cx + u * 0.04f, cy + u * 0.16f)
-                            lineTo(cx + u * 0.11f, cy - u * 0.05f)
-                            lineTo(cx + u * 0.25f, cy - u * 0.05f)
+                            moveTo(cx - u * 0.24f, cy + u * 0.02f)
+                            lineTo(cx - u * 0.11f, cy + u * 0.02f)
+                            lineTo(cx - u * 0.05f, cy - u * 0.11f)
+                            lineTo(cx + u * 0.04f, cy + u * 0.14f)
+                            lineTo(cx + u * 0.10f, cy - u * 0.03f)
+                            lineTo(cx + u * 0.24f, cy - u * 0.03f)
                         }
                         canvas.drawPath(pulse, strokePaint)
                     }
 
-                    // 6. المتوفون: شريط حداد رسمي
+                    // 6. المتوفون: شريط حداد كحلي/رمادي ملكي بتدرج أنيق
                     sheetName.contains("متوف") -> {
-                        strokePaint.color = Color.parseColor("#334155")
-                        val ribbon = Path().apply {
-                            moveTo(cx - u * 0.18f, cy + u * 0.34f)
-                            lineTo(cx + u * 0.14f, cy - u * 0.10f)
-                            quadTo(cx + u * 0.24f, cy - u * 0.32f, cx, cy - u * 0.34f)
-                            quadTo(cx - u * 0.24f, cy - u * 0.32f, cx - u * 0.14f, cy - u * 0.10f)
-                            lineTo(cx + u * 0.18f, cy + u * 0.34f)
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.36f, cx, cy + u * 0.36f,
+                            intArrayOf(Color.parseColor("#475569"), Color.parseColor("#0F172A")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        val leftLeg = Path().apply {
+                            moveTo(cx - u * 0.22f, cy + u * 0.34f)
+                            lineTo(cx - u * 0.09f, cy + u * 0.38f)
+                            lineTo(cx + u * 0.16f, cy - u * 0.08f)
+                            lineTo(cx + u * 0.04f, cy - u * 0.14f)
+                            close()
                         }
-                        canvas.drawPath(ribbon, strokePaint)
+                        val rightLeg = Path().apply {
+                            moveTo(cx + u * 0.22f, cy + u * 0.34f)
+                            lineTo(cx + u * 0.09f, cy + u * 0.38f)
+                            lineTo(cx - u * 0.16f, cy - u * 0.08f)
+                            lineTo(cx - u * 0.04f, cy - u * 0.14f)
+                            close()
+                        }
+                        canvas.drawPath(leftLeg, fillPaint)
+                        canvas.drawPath(rightLeg, fillPaint)
+
+                        strokePaint.color = Color.parseColor("#1E293B")
+                        strokePaint.strokeWidth = u * 0.11f
+                        val loop = RectF(cx - u * 0.16f, cy - u * 0.34f, cx + u * 0.16f, cy - u * 0.04f)
+                        canvas.drawArc(loop, 165f, 210f, false, strokePaint)
+                        fillPaint.shader = null
                     }
 
-                    // 7. الحالات: سجل متابعة الحالات
+                    // 7. الحالات: ملف إداري بنفسجي متدرج مع شارة حالة ذهبية
                     sheetName.contains("حالات") -> {
-                        strokePaint.color = Color.parseColor("#6D28D9")
-                        val doc = RectF(cx - u * 0.26f, cy - u * 0.34f, cx + u * 0.26f, cy + u * 0.34f)
-                        canvas.drawRoundRect(doc, u * 0.07f, u * 0.07f, strokePaint)
-                        canvas.drawLine(cx - u * 0.14f, cy - u * 0.14f, cx + u * 0.14f, cy - u * 0.14f, strokePaint)
-                        canvas.drawLine(cx - u * 0.14f, cy, cx + u * 0.14f, cy, strokePaint)
-                        canvas.drawLine(cx - u * 0.14f, cy + u * 0.14f, cx + u * 0.04f, cy + u * 0.14f, strokePaint)
+                        val doc = Path().apply {
+                            moveTo(cx - u * 0.26f, cy - u * 0.36f)
+                            lineTo(cx + u * 0.12f, cy - u * 0.36f)
+                            lineTo(cx + u * 0.28f, cy - u * 0.20f)
+                            lineTo(cx + u * 0.28f, cy + u * 0.36f)
+                            lineTo(cx - u * 0.26f, cy + u * 0.36f)
+                            close()
+                        }
+                        fillPaint.shader = LinearGradient(
+                            cx, cy - u * 0.36f, cx, cy + u * 0.36f,
+                            intArrayOf(Color.parseColor("#8B5CF6"), Color.parseColor("#5B21B6")),
+                            null, Shader.TileMode.CLAMP
+                        )
+                        canvas.drawPath(doc, fillPaint)
+                        fillPaint.shader = null
+
+                        // خطوط البيانات البيضاء داخل الملف
+                        strokePaint.color = Color.WHITE
+                        strokePaint.strokeWidth = u * 0.06f
+                        canvas.drawLine(cx - u * 0.14f, cy - u * 0.10f, cx + u * 0.14f, cy - u * 0.10f, strokePaint)
+                        canvas.drawLine(cx - u * 0.14f, cy + u * 0.05f, cx + u * 0.14f, cy + u * 0.05f, strokePaint)
+
+                        // شارة إنجاز ذهبية أسفل اليمين
+                        fillPaint.color = Color.parseColor("#FBBF24")
+                        canvas.drawCircle(cx + u * 0.18f, cy + u * 0.22f, u * 0.12f, fillPaint)
                     }
 
                     else -> {
-                        strokePaint.color = Color.parseColor("#0284C7")
-                        canvas.drawCircle(cx, cy - u * 0.14f, u * 0.14f, strokePaint)
+                        fillPaint.color = Color.parseColor("#0284C7")
+                        canvas.drawCircle(cx, cy - u * 0.14f, u * 0.15f, fillPaint)
                         val shoulders = RectF(cx - u * 0.28f, cy + u * 0.06f, cx + u * 0.28f, cy + u * 0.42f)
-                        canvas.drawArc(shoulders, 180f, 180f, false, strokePaint)
+                        canvas.drawArc(shoulders, 180f, 180f, true, fillPaint)
                     }
                 }
             }
@@ -549,13 +694,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateFloatingSheetIcon(sheetName: String) {
-        if (!::ivSheetIcon.isInitialized) return
-        ivSheetIcon.setImageDrawable(createModernSheetIconDrawable(sheetName))
+        if (::rightIconCard.isInitialized) {
+            rightIconCard.background = createSheetCardBackground(sheetName)
+        }
+        if (::ivSheetIcon.isInitialized) {
+            ivSheetIcon.setImageDrawable(createLuxurySheetIconDrawable(sheetName))
+        }
     }
 
     private fun rearrangeSheetSpinnerWithRightExternalIcon() {
         try {
-            val spinnerParent = comboBox1.parent as? ViewGroup ?: return
+            val oldSpinnerParent = comboBox1.parent as? ViewGroup ?: return
             val iconParent = ivSheetIcon.parent as? ViewGroup
             iconParent?.removeView(ivSheetIcon)
 
@@ -563,29 +712,40 @@ class MainActivity : AppCompatActivity() {
                 tvCurrentSheetBadge.visibility = View.GONE
             }
 
-            val spinnerIdx = spinnerParent.indexOfChild(comboBox1)
-            val oldLp = comboBox1.layoutParams as? ViewGroup.MarginLayoutParams
-            spinnerParent.removeView(comboBox1)
+            val outerCardParent = oldSpinnerParent.parent as? ViewGroup
+            val targetHostParent: ViewGroup
+            val insertIndex: Int
+            val hostLp: ViewGroup.MarginLayoutParams?
 
-            // صف أفقي LTR: العنصر الأول على اليسار (زر القائمة مقصّر العرض) والعنصر الثاني على اليمين (بطاقة الأيقونة المستقلة)
+            if (outerCardParent != null && oldSpinnerParent.id != android.R.id.content && oldSpinnerParent !is ScrollView && oldSpinnerParent.childCount <= 3) {
+                targetHostParent = outerCardParent
+                insertIndex = outerCardParent.indexOfChild(oldSpinnerParent)
+                hostLp = oldSpinnerParent.layoutParams as? ViewGroup.MarginLayoutParams
+                oldSpinnerParent.removeView(comboBox1)
+                outerCardParent.removeView(oldSpinnerParent)
+            } else {
+                targetHostParent = oldSpinnerParent
+                insertIndex = oldSpinnerParent.indexOfChild(comboBox1)
+                hostLp = comboBox1.layoutParams as? ViewGroup.MarginLayoutParams
+                oldSpinnerParent.removeView(comboBox1)
+            }
+
             val rowWrapper = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 gravity = Gravity.CENTER_VERTICAL
-                clipChildren = false
-                clipToPadding = false
+                background = null
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    topMargin = oldLp?.topMargin ?: 0
-                    bottomMargin = oldLp?.bottomMargin ?: dpPx(6)
-                    marginStart = oldLp?.marginStart ?: 0
-                    marginEnd = oldLp?.marginEnd ?: 0
+                    topMargin = hostLp?.topMargin ?: 0
+                    bottomMargin = hostLp?.bottomMargin ?: dpPx(8)
+                    marginStart = hostLp?.marginStart ?: 0
+                    marginEnd = hostLp?.marginEnd ?: 0
                 }
             }
 
-            // زر القائمة المنسدلة (مقصّر العرض وموجود على يسار بطاقة الأيقونة)
             comboBox1.background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.parseColor("#0284C7"), Color.parseColor("#0369A1"))
@@ -593,39 +753,37 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = dpPx(14).toFloat()
                 setStroke(dpPx(1), Color.parseColor("#7DD3FC"))
             }
-            comboBox1.elevation = dpPx(3).toFloat()
+            comboBox1.elevation = dpPx(2).toFloat()
             comboBox1.layoutParams = LinearLayout.LayoutParams(
                 0,
                 dpPx(48),
                 1f
             )
 
-            // بطاقة الأيقونة المستقلة على جهة اليمين خارج الزر تماماً
-            val rightIconCard = FrameLayout(this).apply {
-                background = createExternalBadgeCardBackground()
+            rightIconCard = FrameLayout(this).apply {
+                background = createSheetCardBackground(currentSheet)
                 elevation = dpPx(3).toFloat()
                 layoutParams = LinearLayout.LayoutParams(
                     dpPx(54),
                     dpPx(48)
                 ).apply {
-                    leftMargin = dpPx(8)
+                    leftMargin = dpPx(10)
                 }
             }
 
             ivSheetIcon.layoutParams = FrameLayout.LayoutParams(
-                dpPx(28),
-                dpPx(28),
+                dpPx(32),
+                dpPx(32),
                 Gravity.CENTER
             )
             ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
             updateFloatingSheetIcon(currentSheet)
             rightIconCard.addView(ivSheetIcon)
 
-            // في LTR: زر القائمة يساراً ثم بطاقة الأيقونة يميناً
             rowWrapper.addView(comboBox1)
             rowWrapper.addView(rightIconCard)
 
-            spinnerParent.addView(rowWrapper, spinnerIdx)
+            targetHostParent.addView(rowWrapper, insertIndex)
 
             rowWrapper.post {
                 if (comboBox1.width > 0) {
@@ -637,26 +795,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun styleFilterAndSortSpinners() {
-        val roundedSpinnerBg = {
-            GradientDrawable().apply {
-                cornerRadius = dpPx(12).toFloat()
-                setColor(Color.parseColor("#0F172A"))
-                setStroke(dpPx(1), Color.parseColor("#38BDF8"))
+    private fun unwrapAndStyleFilterAndSortSpinners() {
+        try {
+            val spinnerBg = {
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.parseColor("#1E293B"), Color.parseColor("#0F172A"))
+                ).apply {
+                    cornerRadius = dpPx(12).toFloat()
+                    setStroke(dpPx(1), Color.parseColor("#38BDF8"))
+                }
             }
-        }
-        spinnerFilterCol.background = roundedSpinnerBg()
-        spinnerSortOrder.background = roundedSpinnerBg()
 
-        spinnerFilterCol.post {
-            if (spinnerFilterCol.width > 0) {
-                spinnerFilterCol.dropDownWidth = spinnerFilterCol.width
+            // إزالة الحاويات الزائدة المحيطة بقوائم الفرز والترتيب إن وجدت لتظهر الأزرار مباشرة بدون صناديق مزدوجة
+            for (sp in listOf(spinnerFilterCol, spinnerSortOrder)) {
+                val wrapper = sp.parent as? ViewGroup
+                val rowParent = wrapper?.parent as? ViewGroup
+                if (wrapper != null && rowParent != null && wrapper.childCount == 1 && wrapper.id != android.R.id.content && wrapper !is ScrollView) {
+                    val idx = rowParent.indexOfChild(wrapper)
+                    val lp = wrapper.layoutParams
+                    wrapper.removeView(sp)
+                    rowParent.removeView(wrapper)
+                    sp.layoutParams = lp
+                    rowParent.addView(sp, idx)
+                }
+                sp.background = spinnerBg()
+                sp.elevation = dpPx(2).toFloat()
+                sp.setPadding(dpPx(8), 0, dpPx(8), 0)
+                sp.post {
+                    if (sp.width > 0) {
+                        sp.dropDownWidth = sp.width
+                    }
+                }
             }
-        }
-        spinnerSortOrder.post {
-            if (spinnerSortOrder.width > 0) {
-                spinnerSortOrder.dropDownWidth = spinnerSortOrder.width
-            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
