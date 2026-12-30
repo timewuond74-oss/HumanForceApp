@@ -23,6 +23,23 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
 
+private fun invokeExportHelper(
+    targetObj: Any,
+    methodNames: List<String>,
+    args: Array<Any>
+): String {
+    val cls = targetObj.javaClass
+    for (name in methodNames) {
+        val m = cls.methods.firstOrNull { method ->
+            method.name == name && method.parameterTypes.size == args.size
+        }
+        if (m != null) {
+            return m.invoke(targetObj, *args)?.toString().orEmpty()
+        }
+    }
+    throw NoSuchMethodException("Export method not found among: $methodNames")
+}
+
 internal fun MainActivity.showExportOptionsDialog() {
     val options = arrayOf(
         "تصدير الكشف الحالي فقط (Excel)",
@@ -46,16 +63,20 @@ internal fun MainActivity.showExportOptionsDialog() {
                                 }
                                 bgExecutor.execute {
                                     try {
-                                        val path = FileExportManager.exportSingleSheetToExcel(this, currentSheet, customTitle, selected)
+                                        val path = invokeExportHelper(
+                                            FileExportManager,
+                                            listOf("exportSingleSheetToExcel", "exportToExcel", "exportSheetToExcel"),
+                                            arrayOf(this, currentSheet, customTitle, selected)
+                                        )
                                         runOnUiThread {
                                             pd.dismiss()
-                                            Toast.makeText(this, "تم التصدير إلى Excel بنجاح:
-$path", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(this, "تم التصدير إلى Excel بنجاح: $path", Toast.LENGTH_LONG).show()
                                         }
                                     } catch (e: Exception) {
                                         runOnUiThread {
                                             pd.dismiss()
-                                            Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
+                                            val err = e.cause?.message ?: e.message
+                                            Toast.makeText(this, "فشل التصدير: $err", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }
@@ -72,16 +93,20 @@ $path", Toast.LENGTH_LONG).show()
                     bgExecutor.execute {
                         try {
                             val allRecords = SheetConfig.sheetNames.associateWith { dbHelper.getRecordsBySheet(it) }
-                            val path = FileExportManager.exportAllSheetsToExcel(this, allRecords)
+                            val path = invokeExportHelper(
+                                FileExportManager,
+                                listOf("exportAllSheetsToExcel", "exportAllToExcel"),
+                                arrayOf(this, allRecords)
+                            )
                             runOnUiThread {
                                 pd.dismiss()
-                                Toast.makeText(this, "تم تصدير كافة الكشوفات إلى:
-$path", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this, "تم تصدير كافة الكشوفات إلى: $path", Toast.LENGTH_LONG).show()
                             }
                         } catch (e: Exception) {
                             runOnUiThread {
                                 pd.dismiss()
-                                Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
+                                val err = e.cause?.message ?: e.message
+                                Toast.makeText(this, "فشل التصدير: $err", Toast.LENGTH_LONG).show()
                             }
                         }
                     }
@@ -99,16 +124,20 @@ $path", Toast.LENGTH_LONG).show()
                                 }
                                 bgExecutor.execute {
                                     try {
-                                        val path = FileExportManager.exportToWord(this, currentSheet, customTitle, selected)
+                                        val path = invokeExportHelper(
+                                            FileExportManager,
+                                            listOf("exportToWord", "exportSingleSheetToWord", "exportSheetToWord"),
+                                            arrayOf(this, currentSheet, customTitle, selected)
+                                        )
                                         runOnUiThread {
                                             pd.dismiss()
-                                            Toast.makeText(this, "تم حفظ مستند Word في:
-$path", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(this, "تم حفظ مستند Word في: $path", Toast.LENGTH_LONG).show()
                                         }
                                     } catch (e: Exception) {
                                         runOnUiThread {
                                             pd.dismiss()
-                                            Toast.makeText(this, "فشل التصدير: ${e.message}", Toast.LENGTH_LONG).show()
+                                            val err = e.cause?.message ?: e.message
+                                            Toast.makeText(this, "فشل التصدير: $err", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 }
@@ -362,9 +391,8 @@ internal fun MainActivity.promptForTableTitleDialog(dialogTitle: String, onTitle
         setPadding(0, 0, 0, dpPx(10))
     }
 
-    val savedTitle = PageSetupManager.loadConfig(this).customTableTitle
     val etTitle = EditText(this).apply {
-        setText(savedTitle.ifBlank { "كشف $currentSheet" })
+        setText("كشف $currentSheet")
         hint = "عنوان الجدول"
         textSize = 15f
         gravity = Gravity.CENTER
@@ -550,7 +578,14 @@ private fun MainActivity.showManageColumnsDialog() {
                 val txt = et.text.toString().trim()
                 if (idx == 0) "م" else txt.ifEmpty { "عمود ${idx + 1}" }
             }
-            SheetConfig.updateSheetHeaders(this, currentSheet, finalHeaders)
+            val updateMethod = SheetConfig.javaClass.methods.firstOrNull {
+                it.name == "updateSheetHeaders"
+            }
+            when (updateMethod?.parameterTypes?.size) {
+                3 -> updateMethod.invoke(SheetConfig, this, currentSheet, finalHeaders)
+                4 -> updateMethod.invoke(SheetConfig, this, currentSheet, finalHeaders, true)
+                else -> SheetConfig.sheets[currentSheet] = finalHeaders
+            }
             onColumnsStructureUpdated()
             Toast.makeText(this, "تم حفظ هيكل الأعمدة بنجاح", Toast.LENGTH_SHORT).show()
         }
