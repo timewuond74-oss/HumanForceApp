@@ -7,10 +7,13 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -79,7 +82,9 @@ class LoginActivity : AppCompatActivity() {
 
         btnChangeCredentialsView = if (changeId != 0) findViewById(changeId) else findChangeCredentialsViewByText(window.decorView)
 
-        setupBiometricButtonNextToFields()
+        upgradeLoginLogoTo3D(window.decorView)
+        upgradeAppTitleTo3D(window.decorView)
+        placeBiometricButtonBelowChangeCredentials()
 
         btnLogin.setOnClickListener {
             attemptLogin()
@@ -125,7 +130,7 @@ class LoginActivity : AppCompatActivity() {
         if (root == null) return null
         if (root is TextView && root.visibility == View.VISIBLE) {
             val t = root.text?.toString().orEmpty()
-            if (t.contains("تغيير") || t.contains("كلمة المرور") || t.contains("بيانات الدخول")) {
+            if (t.contains("تغيير") || t.contains("كلمة المرور") || t.contains("بيانات الدخول") || t.contains("اسم المستخدم")) {
                 return root
             }
         }
@@ -138,103 +143,417 @@ class LoginActivity : AppCompatActivity() {
         return null
     }
 
+    private fun findFirstImageView(root: View?): ImageView? {
+        if (root == null) return null
+        if (root is ImageView && root.visibility == View.VISIBLE) {
+            return root
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findFirstImageView(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun findAppTitleTextView(root: View?): TextView? {
+        if (root == null) return null
+        if (root is TextView && root !is EditText && root !is Button && root.visibility == View.VISIBLE) {
+            val t = root.text?.toString().orEmpty()
+            if (t.contains("القوى البشرية") || t.contains("إدارة")) {
+                return root
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findAppTitleTextView(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    /**
+     * إعادة تصميم أيقونة واجهة التطبيق بشكل 3D احترافي وجذاب وبحجم أكبر (136dp)
+     */
+    private fun upgradeLoginLogoTo3D(root: View?) {
+        val logoIds = listOf("ivLogo", "imgLogo", "ivAppLogo", "logoImage", "ivLoginLogo")
+        var targetIv: ImageView? = null
+        for (idName in logoIds) {
+            val resId = resources.getIdentifier(idName, "id", packageName)
+            if (resId != 0) {
+                targetIv = findViewById(resId)
+                if (targetIv != null) break
+            }
+        }
+        if (targetIv == null) {
+            targetIv = findFirstImageView(root)
+        }
+        val iv = targetIv ?: return
+
+        val newSize = dpToPx(138)
+        val lp = iv.layoutParams
+        if (lp != null) {
+            lp.width = newSize
+            lp.height = newSize
+            if (lp is LinearLayout.LayoutParams) {
+                lp.gravity = Gravity.CENTER_HORIZONTAL
+                lp.bottomMargin = dpToPx(10)
+            }
+            iv.layoutParams = lp
+        }
+        iv.background = null
+        iv.setPadding(0, 0, 0, 0)
+        iv.scaleType = ImageView.ScaleType.FIT_CENTER
+        iv.elevation = dpToPx(8).toFloat()
+        iv.setImageDrawable(create3DAppEmblemDrawable())
+    }
+
+    private fun create3DAppEmblemDrawable(): Drawable {
+        return object : Drawable() {
+            private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            private val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val w = b.width().toFloat()
+                val h = b.height().toFloat()
+                if (w <= 0f || h <= 0f) return
+
+                val cx = b.left + w * 0.5f
+                val cy = b.top + h * 0.48f
+                val u = minOf(w, h)
+
+                // 1. هالة ضوئية خلفية ناعمة
+                p.style = Paint.Style.FILL
+                p.shader = RadialGradient(
+                    cx, cy, u * 0.48f,
+                    intArrayOf(Color.argb(95, 56, 189, 248), Color.argb(0, 56, 189, 248)),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(cx, cy, u * 0.48f, p)
+                p.shader = null
+
+                // 2. طبقات عمق 3D للدرع (Extrusion)
+                for (i in 7 downTo 1) {
+                    val dy = i * (u * 0.009f)
+                    val shieldDepth = buildShieldPath(cx, cy + dy, u * 0.43f)
+                    p.color = Color.rgb(6 + i * 2, 18 + i * 4, 48 + i * 8)
+                    canvas.drawPath(shieldDepth, p)
+                }
+
+                // 3. جسم الدرع الرئيسي بتدرج كحلي ملكي لامع
+                val mainShield = buildShieldPath(cx, cy, u * 0.43f)
+                p.shader = LinearGradient(
+                    cx - u * 0.3f, cy - u * 0.4f,
+                    cx + u * 0.3f, cy + u * 0.42f,
+                    intArrayOf(
+                        Color.parseColor("#1D4ED8"),
+                        Color.parseColor("#0F296E"),
+                        Color.parseColor("#061338")
+                    ),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(mainShield, p)
+                p.shader = null
+
+                // 4. إطار ذهبي بارز ثلاثي الأبعاد حول الدرع
+                strokeP.strokeWidth = u * 0.036f
+                strokeP.shader = LinearGradient(
+                    cx, cy - u * 0.42f, cx, cy + u * 0.42f,
+                    intArrayOf(
+                        Color.parseColor("#FEF08A"),
+                        Color.parseColor("#F59E0B"),
+                        Color.parseColor("#92400E"),
+                        Color.parseColor("#FDE047")
+                    ),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(mainShield, strokeP)
+                strokeP.shader = null
+
+                // 5. حلقة داخلية سماوية مضيئة
+                val innerShield = buildShieldPath(cx, cy, u * 0.37f)
+                strokeP.strokeWidth = u * 0.012f
+                strokeP.color = Color.argb(140, 125, 211, 252)
+                canvas.drawPath(innerShield, strokeP)
+
+                // 6. لمعة زجاجية علوية (3D Glossy Highlight)
+                val gloss = Path().apply {
+                    moveTo(cx, cy - u * 0.36f)
+                    lineTo(cx + u * 0.28f, cy - u * 0.24f)
+                    quadTo(cx + u * 0.05f, cy - u * 0.05f, cx - u * 0.28f, cy - u * 0.14f)
+                    lineTo(cx - u * 0.28f, cy - u * 0.24f)
+                    close()
+                }
+                p.shader = LinearGradient(
+                    cx, cy - u * 0.36f, cx, cy - u * 0.05f,
+                    intArrayOf(Color.argb(95, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(gloss, p)
+                p.shader = null
+
+                // 7. مجسم القوة البشرية 3D (القائد في المنتصف + فردين على الجانبين)
+                drawPerson3D(canvas, cx - u * 0.155f, cy + u * 0.04f, u * 0.16f, isLeader = false)
+                drawPerson3D(canvas, cx + u * 0.155f, cy + u * 0.04f, u * 0.16f, isLeader = false)
+                drawPerson3D(canvas, cx, cy + u * 0.01f, u * 0.21f, isLeader = true)
+
+                // 8. نجمة قيادية ذهبية بارزة أعلى الدرع
+                draw3DStar(canvas, cx, cy - u * 0.25f, u * 0.075f)
+            }
+
+            private fun buildShieldPath(cx: Float, cy: Float, r: Float): Path {
+                return Path().apply {
+                    moveTo(cx, cy - r)
+                    lineTo(cx + r * 0.84f, cy - r * 0.68f)
+                    lineTo(cx + r * 0.76f, cy + r * 0.18f)
+                    quadTo(cx + r * 0.55f, cy + r * 0.74f, cx, cy + r * 1.02f)
+                    quadTo(cx - r * 0.55f, cy + r * 0.74f, cx - r * 0.76f, cy + r * 0.18f)
+                    lineTo(cx - r * 0.84f, cy - r * 0.68f)
+                    close()
+                }
+            }
+
+            private fun drawPerson3D(canvas: Canvas, px: Float, py: Float, scale: Float, isLeader: Boolean) {
+                // ظل خفيف للمجسم
+                p.color = Color.argb(110, 2, 6, 23)
+                canvas.drawCircle(px + scale * 0.08f, py - scale * 0.34f + scale * 0.08f, scale * 0.34f, p)
+
+                // الرأس بتدرج كروي 3D
+                p.shader = RadialGradient(
+                    px - scale * 0.10f, py - scale * 0.44f, scale * 0.45f,
+                    if (isLeader) {
+                        intArrayOf(Color.parseColor("#FEF9C3"), Color.parseColor("#FBBF24"), Color.parseColor("#B45309"))
+                    } else {
+                        intArrayOf(Color.parseColor("#E0F2FE"), Color.parseColor("#38BDF8"), Color.parseColor("#0369A1"))
+                    },
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(px, py - scale * 0.35f, scale * 0.34f, p)
+                p.shader = null
+
+                // الكتفين والجذع بتدرج 3D
+                val torso = Path().apply {
+                    moveTo(px - scale * 0.68f, py + scale * 0.65f)
+                    quadTo(px - scale * 0.64f, py + scale * 0.04f, px, py + scale * 0.04f)
+                    quadTo(px + scale * 0.64f, py + scale * 0.04f, px + scale * 0.68f, py + scale * 0.65f)
+                    close()
+                }
+                p.shader = LinearGradient(
+                    px - scale * 0.5f, py + scale * 0.04f,
+                    px + scale * 0.5f, py + scale * 0.65f,
+                    if (isLeader) {
+                        intArrayOf(Color.parseColor("#FDE047"), Color.parseColor("#D97706"), Color.parseColor("#78350F"))
+                    } else {
+                        intArrayOf(Color.parseColor("#7DD3FC"), Color.parseColor("#0284C7"), Color.parseColor("#0C4A6E"))
+                    },
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(torso, p)
+                p.shader = null
+            }
+
+            private fun draw3DStar(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
+                val path = Path()
+                val inner = radius * 0.42f
+                for (i in 0 until 10) {
+                    val angle = Math.toRadians((i * 36 - 90).toDouble())
+                    val r = if (i % 2 == 0) radius else inner
+                    val x = (cx + Math.cos(angle) * r).toFloat()
+                    val y = (cy + Math.sin(angle) * r).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+
+                p.color = Color.parseColor("#78350F")
+                canvas.save()
+                canvas.translate(radius * 0.12f, radius * 0.15f)
+                canvas.drawPath(path, p)
+                canvas.restore()
+
+                p.shader = LinearGradient(
+                    cx, cy - radius, cx, cy + radius,
+                    intArrayOf(Color.parseColor("#FFFBEB"), Color.parseColor("#FACC15"), Color.parseColor("#D97706")),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(path, p)
+                p.shader = null
+            }
+
+            override fun setAlpha(alpha: Int) {
+                p.alpha = alpha
+                strokeP.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                p.colorFilter = colorFilter
+                strokeP.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
+    }
+
+    /**
+     * إعادة تصميم عنوان التطبيق "نظام إدارة القوى البشرية" بخط 3D احترافي وجذاب
+     */
+    private fun upgradeAppTitleTo3D(root: View?) {
+        val titleIds = listOf("tvAppTitle", "tvTitle", "tvLoginTitle", "appTitle")
+        var targetTv: TextView? = null
+        for (idName in titleIds) {
+            val resId = resources.getIdentifier(idName, "id", packageName)
+            if (resId != 0) {
+                targetTv = findViewById(resId)
+                if (targetTv != null) break
+            }
+        }
+        if (targetTv == null) {
+            targetTv = findAppTitleTextView(root)
+        }
+        val tv = targetTv ?: return
+        val parent = tv.parent as? ViewGroup ?: return
+        val idx = parent.indexOfChild(tv)
+        val oldLp = tv.layoutParams as? ViewGroup.MarginLayoutParams
+
+        parent.removeView(tv)
+
+        val title3D = ThreeDArabicTitleView(this, "نظام إدارة القوى البشرية").apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dpToPx(64)
+            ).apply {
+                topMargin = oldLp?.topMargin ?: dpToPx(2)
+                bottomMargin = oldLp?.bottomMargin ?: dpToPx(14)
+            }
+        }
+        parent.addView(title3D, idx)
+    }
+
+    private class ThreeDArabicTitleView(context: Context, private val titleText: String) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val boldTypeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+
+        private val extrudePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = boldTypeface
+        }
+        private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = boldTypeface
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = boldTypeface
+        }
+        private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = boldTypeface
+            color = Color.argb(190, 255, 255, 255)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (width <= 0 || height <= 0) return
+
+            var textSizePx = 27f * density
+            facePaint.textSize = textSizePx
+            val maxW = width * 0.94f
+            val measured = facePaint.measureText(titleText)
+            if (measured > maxW && measured > 0f) {
+                textSizePx *= (maxW / measured)
+            }
+
+            extrudePaint.textSize = textSizePx
+            strokePaint.textSize = textSizePx
+            facePaint.textSize = textSizePx
+            rimPaint.textSize = textSizePx
+            strokePaint.strokeWidth = 2.0f * density
+
+            val cx = width / 2f
+            val fm = facePaint.fontMetrics
+            val baseline = (height / 2f) - ((fm.ascent + fm.descent) / 2f)
+
+            // 1. ظل عميق لإبراز المجسم
+            extrudePaint.setShadowLayer(12f * density, 0f, 6f * density, Color.argb(160, 8, 20, 52))
+            extrudePaint.color = Color.parseColor("#081636")
+            canvas.drawText(titleText, cx + 3.2f * density, baseline + 4.2f * density, extrudePaint)
+            extrudePaint.clearShadowLayer()
+
+            // 2. طبقات البثق ثلاثي الأبعاد (3D Extrusion) باللون الكحلي-الأزرق الملكي
+            val layers = 8
+            for (i in layers downTo 1) {
+                val ratio = i.toFloat() / layers.toFloat()
+                val dx = i * 0.35f * density
+                val dy = i * 0.45f * density
+                val r = (12 + (25 * (1f - ratio))).toInt()
+                val g = (38 + (65 * (1f - ratio))).toInt()
+                val b = (98 + (95 * (1f - ratio))).toInt()
+                extrudePaint.color = Color.rgb(r, g, b)
+                canvas.drawText(titleText, cx + dx, baseline + dy, extrudePaint)
+            }
+
+            // 3. إطار تحديد خارجي
+            strokePaint.color = Color.parseColor("#0A1F4D")
+            canvas.drawText(titleText, cx, baseline, strokePaint)
+
+            // 4. لمعة حافة علوية بيضاء
+            canvas.drawText(titleText, cx - 0.5f * density, baseline - 0.7f * density, rimPaint)
+
+            // 5. واجهة الخط الأمامية بتدرج معدني فخم (أزرق سماوي متوهج + لمسة ذهبية)
+            facePaint.shader = LinearGradient(
+                0f,
+                baseline + fm.ascent,
+                0f,
+                baseline + fm.descent,
+                intArrayOf(
+                    Color.parseColor("#FFFFFF"),
+                    Color.parseColor("#BAE6FD"),
+                    Color.parseColor("#0284C7"),
+                    Color.parseColor("#38BDF8")
+                ),
+                floatArrayOf(0f, 0.38f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawText(titleText, cx, baseline, facePaint)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         biometricCancellationSignal?.cancel()
         biometricCancellationSignal = null
     }
 
-    private fun setupBiometricButtonNextToFields() {
-        val userParent = etUsername.parent as? ViewGroup ?: return
-        val passParent = etPassword.parent as? ViewGroup ?: return
-
-        val userFieldContainer: View = if (userParent.id != android.R.id.content && userParent !is ScrollView && userParent.childCount <= 3) {
-            userParent
-        } else {
-            etUsername
-        }
-
-        val passFieldContainer: View = if (passParent.id != android.R.id.content && passParent !is ScrollView && passParent.childCount <= 3) {
-            passParent
-        } else {
-            etPassword
-        }
-
-        val commonParent = userFieldContainer.parent as? ViewGroup
-        if (commonParent != null && commonParent == passFieldContainer.parent) {
-            val userIdx = commonParent.indexOfChild(userFieldContainer)
-            val passIdx = commonParent.indexOfChild(passFieldContainer)
-            if (userIdx >= 0 && passIdx == userIdx + 1) {
-                val userOldLp = userFieldContainer.layoutParams as? ViewGroup.MarginLayoutParams
-                val passOldLp = passFieldContainer.layoutParams as? ViewGroup.MarginLayoutParams
-
-                commonParent.removeView(userFieldContainer)
-                commonParent.removeView(passFieldContainer)
-
-                val rowLayout = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutDirection = View.LAYOUT_DIRECTION_RTL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = userOldLp?.topMargin ?: 0
-                        bottomMargin = passOldLp?.bottomMargin ?: dpToPx(14)
-                        marginStart = userOldLp?.marginStart ?: 0
-                        marginEnd = userOldLp?.marginEnd ?: 0
-                    }
-                }
-
-                val fieldsColumn = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        1f
-                    )
-                }
-
-                userFieldContainer.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    userOldLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = dpToPx(12)
-                }
-
-                passFieldContainer.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    passOldLp?.height ?: LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-
-                fieldsColumn.addView(userFieldContainer)
-                fieldsColumn.addView(passFieldContainer)
-
-                btnFingerprint = createFingerprintButton()
-                btnFingerprint.layoutParams = LinearLayout.LayoutParams(
-                    dpToPx(66),
-                    dpToPx(66)
-                ).apply {
-                    marginStart = dpToPx(12)
-                }
-
-                rowLayout.addView(fieldsColumn)
-                rowLayout.addView(btnFingerprint)
-
-                commonParent.addView(rowLayout, userIdx)
-                updateBiometricButtonVisualState()
-                return
-            }
-        }
-
+    /**
+     * وضع زر البصمة تحت زر تغيير اسم المستخدم وكلمة المرور مباشرة
+     */
+    private fun placeBiometricButtonBelowChangeCredentials() {
         btnFingerprint = createFingerprintButton()
         btnFingerprint.layoutParams = LinearLayout.LayoutParams(
-            dpToPx(66),
-            dpToPx(66)
+            dpToPx(68),
+            dpToPx(68)
         ).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = dpToPx(10)
-            bottomMargin = dpToPx(6)
+            topMargin = dpToPx(14)
+            bottomMargin = dpToPx(8)
+        }
+
+        val changeView = btnChangeCredentialsView
+        val changeParent = changeView?.parent as? ViewGroup
+        if (changeParent != null) {
+            val changeIdx = changeParent.indexOfChild(changeView)
+            changeParent.addView(btnFingerprint, changeIdx + 1)
+            updateBiometricButtonVisualState()
+            return
         }
 
         val fallbackParent = btnLogin.parent as? ViewGroup
@@ -250,7 +569,7 @@ class LoginActivity : AppCompatActivity() {
             contentDescription = "البصمة"
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dpToPx(13), dpToPx(13), dpToPx(13), dpToPx(13))
-            elevation = dpToPx(4).toFloat()
+            elevation = dpToPx(6).toFloat()
             visibility = if (isBiometricAvailable()) View.VISIBLE else View.GONE
             setOnClickListener {
                 onBiometricButtonClicked()
@@ -515,7 +834,7 @@ class LoginActivity : AppCompatActivity() {
 
             val prompt = BiometricPrompt.Builder(this)
                 .setTitle("تسجيل الدخول بالبصمة")
-                .setSubtitle("إدارة القوى البشرية")
+                .setSubtitle("نظام إدارة القوى البشرية")
                 .setDescription("ضع إصبعك على مستشعر البصمة للدخول")
                 .setNegativeButton("استخدام كلمة المرور", mainExecutor) { _, _ -> }
                 .build()
