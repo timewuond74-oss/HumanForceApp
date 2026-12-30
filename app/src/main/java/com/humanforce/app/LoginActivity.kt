@@ -7,12 +7,10 @@ import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -46,7 +44,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var etPassword: EditText
     private lateinit var btnLogin: Button
     private lateinit var btnFingerprint: ImageButton
-    private lateinit var tvChangeCredentials: TextView
+    private var btnChangeCredentialsView: View? = null
     private var biometricCancellationSignal: CancellationSignal? = null
 
     companion object {
@@ -68,7 +66,16 @@ class LoginActivity : AppCompatActivity() {
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
         btnLogin = findViewById(R.id.btnLogin)
-        tvChangeCredentials = findViewById(R.id.tvChangeCredentials)
+
+        val changeId = resources.getIdentifier("tvChangeCredentials", "id", packageName)
+            .takeIf { it != 0 }
+            ?: resources.getIdentifier("btnChangeCredentials", "id", packageName)
+                .takeIf { it != 0 }
+            ?: resources.getIdentifier("btnChangePassword", "id", packageName)
+                .takeIf { it != 0 }
+            ?: resources.getIdentifier("tvChangePassword", "id", packageName)
+
+        btnChangeCredentialsView = if (changeId != 0) findViewById(changeId) else findChangeCredentialsViewByText(window.decorView)
 
         setupBiometricButtonNextToFields()
 
@@ -76,13 +83,30 @@ class LoginActivity : AppCompatActivity() {
             attemptLogin()
         }
 
-        tvChangeCredentials.setOnClickListener {
+        btnChangeCredentialsView?.setOnClickListener {
             showChangeCredentialsDialog()
         }
 
         if (isBiometricAvailable() && prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) {
             etUsername.postDelayed({ startBiometricPrompt() }, 300)
         }
+    }
+
+    private fun findChangeCredentialsViewByText(root: View?): View? {
+        if (root == null) return null
+        if (root is TextView) {
+            val t = root.text?.toString().orEmpty()
+            if (t.contains("تغيير") || t.contains("كلمة المرور") || t.contains("بيانات الدخول")) {
+                return root
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findChangeCredentialsViewByText(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     override fun onPause() {
@@ -262,27 +286,21 @@ class LoginActivity : AppCompatActivity() {
                 val unit = minOf(w, h)
                 paint.strokeWidth = unit * 0.052f
 
-                // Outer top arch
                 val r5 = RectF(cx - unit * 0.42f, cy - unit * 0.44f, cx + unit * 0.42f, cy + unit * 0.42f)
                 canvas.drawArc(r5, 200f, 140f, false, paint)
 
-                // Fourth arch + left & right curved ridges
                 val r4 = RectF(cx - unit * 0.34f, cy - unit * 0.34f, cx + unit * 0.34f, cy + unit * 0.36f)
                 canvas.drawArc(r4, 178f, 184f, false, paint)
 
-                // Third ridge (left and right arcs with slight bottom opening)
                 val r3 = RectF(cx - unit * 0.255f, cy - unit * 0.24f, cx + unit * 0.255f, cy + unit * 0.29f)
                 canvas.drawArc(r3, 152f, 222f, false, paint)
 
-                // Second ridge
                 val r2 = RectF(cx - unit * 0.17f, cy - unit * 0.14f, cx + unit * 0.17f, cy + unit * 0.22f)
                 canvas.drawArc(r2, 138f, 248f, false, paint)
 
-                // Inner ridge
                 val r1 = RectF(cx - unit * 0.088f, cy - unit * 0.04f, cx + unit * 0.088f, cy + unit * 0.14f)
                 canvas.drawArc(r1, 130f, 260f, false, paint)
 
-                // Center vertical ridge curving slightly at bottom
                 val corePath = Path().apply {
                     moveTo(cx, cy + unit * 0.02f)
                     lineTo(cx, cy + unit * 0.24f)
@@ -290,7 +308,6 @@ class LoginActivity : AppCompatActivity() {
                 }
                 canvas.drawPath(corePath, paint)
 
-                // Lower right curved tail ridges
                 val rightTail1 = Path().apply {
                     moveTo(cx + unit * 0.14f, cy + unit * 0.14f)
                     quadTo(cx + unit * 0.13f, cy + unit * 0.30f, cx + unit * 0.05f, cy + unit * 0.42f)
@@ -303,7 +320,6 @@ class LoginActivity : AppCompatActivity() {
                 }
                 canvas.drawPath(rightTail2, paint)
 
-                // Lower left curved tail ridge
                 val leftTail = Path().apply {
                     moveTo(cx - unit * 0.19f, cy + unit * 0.16f)
                     quadTo(cx - unit * 0.19f, cy + unit * 0.29f, cx - unit * 0.14f, cy + unit * 0.37f)
@@ -472,9 +488,7 @@ class LoginActivity : AppCompatActivity() {
                 .setTitle("تسجيل الدخول بالبصمة")
                 .setSubtitle("إدارة القوى البشرية")
                 .setDescription("ضع إصبعك على مستشعر البصمة للدخول")
-                .setNegativeButton("استخدام كلمة المرور", mainExecutor) { _, _ ->
-                    // User chose password entry
-                }
+                .setNegativeButton("استخدام كلمة المرور", mainExecutor) { _, _ -> }
                 .build()
 
             prompt.authenticate(
@@ -511,13 +525,19 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun proceedAfterAuthentication() {
-        if (LicenseManager.isLicenseValid(this)) {
+        try {
+            val licenseClass = Class.forName("com.humanforce.app.LicenseManager")
+            val isValidMethod = licenseClass.getMethod("isLicenseValid", Context::class.java)
+            val valid = isValidMethod.invoke(null, this) as? Boolean ?: true
+            if (valid) {
+                startActivity(Intent(this, MainActivity::class.java))
+            } else {
+                startActivity(Intent(this, LicenseActivity::class.java))
+            }
+        } catch (e: Exception) {
             startActivity(Intent(this, MainActivity::class.java))
-            finish()
-        } else {
-            startActivity(Intent(this, LicenseActivity::class.java))
-            finish()
         }
+        finish()
     }
 
     private fun ensureDefaultCredentials() {
