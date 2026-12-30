@@ -1,10 +1,12 @@
 package com.humanforce.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.app.ProgressDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -17,7 +19,8 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -390,64 +393,49 @@ class MainActivity : AppCompatActivity() {
         inputBoxes = baseInputs.toMutableList()
 
         styleSheetDropdownAndRightIconCard()
-        styleFilterAndSortDropdownsCleanly()
+        styleFilterAndSortDropdownsLikeAccountingApp()
         setupDedicatedPageSetupBar()
     }
 
     /**
-     * خلفية زر القائمة المنسدلة (مطابقة تماماً لزر "الإيداع والسحب" في الصورة المرفقة):
-     * خلفية بيضاء نقية بإطار رمادي ناعم وزوايا دائرية 12dp وسهم أسود بسيط وأنيق في أقصى اليسار.
+     * مطابق تماماً لدالة createInteractiveDrawable في تطبيق Arabic-Accounting-Android-App:
+     * خلفية مستطيلة بزوايا دائرية (26f / 22f) وإطار 3px وتأثير ضغط تفاعلي RippleDrawable
      */
-    private fun createCleanWhiteDropdownBackground(cornerRadiusDp: Int = 12): Drawable {
-        val whitePill = GradientDrawable().apply {
+    private fun createAccountingInteractiveDrawable(
+        normalColor: String,
+        pressedColor: String,
+        strokeColor: String,
+        radius: Float = 26f
+    ): Drawable {
+        val normalDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpPx(cornerRadiusDp).toFloat()
-            setColor(Color.WHITE)
-            setStroke(dpPx(1), Color.parseColor("#CBD5E1"))
+            cornerRadius = radius
+            setColor(Color.parseColor(normalColor))
+            setStroke(3, Color.parseColor(strokeColor))
         }
-
-        val cleanChevron = object : Drawable() {
-            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = Color.parseColor("#1E293B")
-                strokeWidth = dpPx(2).toFloat()
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-
-            override fun draw(canvas: Canvas) {
-                val b = bounds
-                val h = b.height().toFloat()
-                if (h <= 0f) return
-
-                val cx = b.left + dpPx(18).toFloat()
-                val cy = b.top + h / 2f
-                val dx = dpPx(4.5f.toInt()).toFloat().coerceAtLeast(dpPx(4).toFloat())
-                val dy = dpPx(2.5f.toInt()).toFloat().coerceAtLeast(dpPx(2).toFloat())
-
-                val path = Path().apply {
-                    moveTo(cx - dx, cy - dy)
-                    lineTo(cx, cy + dy)
-                    lineTo(cx + dx, cy - dy)
-                }
-                canvas.drawPath(path, paint)
-            }
-
-            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-            override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
-            @Deprecated("Deprecated in Java")
-            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        val pressedDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(Color.parseColor(pressedColor))
+            setStroke(3, Color.WHITE)
         }
-
-        return LayerDrawable(arrayOf(whitePill, cleanChevron))
+        val states = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), pressedDrawable)
+            addState(intArrayOf(), normalDrawable)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            RippleDrawable(ColorStateList.valueOf(Color.parseColor("#66FFFFFF")), states, normalDrawable)
+        } else {
+            states
+        }
     }
 
     private fun createRightIconCardBackground(): Drawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpPx(12).toFloat()
+            cornerRadius = 24f
             setColor(Color.WHITE)
-            setStroke(dpPx(1), Color.parseColor("#CBD5E1"))
+            setStroke(3, Color.parseColor("#0277BD"))
         }
     }
 
@@ -689,9 +677,13 @@ class MainActivity : AppCompatActivity() {
     private fun updateFloatingSheetIcon(sheetName: String) {
         if (::ivSheetIcon.isInitialized) {
             ivSheetIcon.setImageDrawable(createLuxurySheetIconDrawable(sheetName))
+            ivSheetIcon.scaleX = 0.7f
+            ivSheetIcon.scaleY = 0.7f
+            ivSheetIcon.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun styleSheetDropdownAndRightIconCard() {
         try {
             val spinnerParent = comboBox1.parent as? ViewGroup ?: return
@@ -705,8 +697,6 @@ class MainActivity : AppCompatActivity() {
             val oldLp = comboBox1.layoutParams as? ViewGroup.MarginLayoutParams
             spinnerParent.removeView(comboBox1)
 
-            // صف أفقي نظيف ومطابق تماماً للصورة المرفقة ("الإيداع والسحب"):
-            // زر القائمة المنسدلة الأبيض على اليسار + بطاقة الأيقونة البيضاء المستقلة على اليمين بمسافة فصل 10dp
             val rowWrapper = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -723,31 +713,37 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // 1. زر القائمة المنسدلة الأبيض الأنيق (مطابق لزر "الإيداع والسحب" في الصورة)
-            comboBox1.background = createCleanWhiteDropdownBackground(cornerRadiusDp = 12)
-            comboBox1.elevation = dpPx(1).toFloat()
-            comboBox1.setPadding(dpPx(34), 0, dpPx(14), 0)
+            // مطابق لـ cmbSheets في Arabic-Accounting-Android-App:
+            // لون أزرق سماوي #03A9F4 مع إطار #0277BD وزوايا دائرية 26f وارتفاع elevation 6f
+            comboBox1.background = createAccountingInteractiveDrawable(
+                normalColor = "#03A9F4",
+                pressedColor = "#0288D1",
+                strokeColor = "#0277BD",
+                radius = 26f
+            )
+            comboBox1.elevation = 6f
+            comboBox1.setPadding(0, 0, 0, 0)
             comboBox1.layoutParams = LinearLayout.LayoutParams(
                 0,
-                dpPx(46),
+                dpPx(48),
                 1f
             )
 
-            // 2. بطاقة الأيقونة البيضاء المستقلة على اليمين خارج الزر تماماً
+            // بطاقة الأيقونة المستقلة على اليمين خارج الزر تماماً مع حركة تكبير ناعمة عند تغيير الكشف
             rightIconCard = FrameLayout(this).apply {
                 background = createRightIconCardBackground()
-                elevation = dpPx(1).toFloat()
+                elevation = 6f
                 layoutParams = LinearLayout.LayoutParams(
-                    dpPx(52),
-                    dpPx(46)
+                    dpPx(54),
+                    dpPx(48)
                 ).apply {
-                    leftMargin = dpPx(10)
+                    leftMargin = dpPx(8)
                 }
             }
 
             ivSheetIcon.layoutParams = FrameLayout.LayoutParams(
-                dpPx(28),
-                dpPx(28),
+                dpPx(30),
+                dpPx(30),
                 Gravity.CENTER
             )
             ivSheetIcon.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -769,9 +765,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun styleFilterAndSortDropdownsCleanly() {
+    private fun styleFilterAndSortDropdownsLikeAccountingApp() {
         try {
-            // إزالة أي حاويات زائدة وتصميم أزرار الفرز والترتيب بنفس النمط الأبيض النظيف ذي الإطار الناعم والسهم الأنيق
+            // مطابق لـ cmbMonth و cmbYear في Arabic-Accounting-Android-App:
+            // خلفية سماوية فاتحة #E1F5FE مع حالة ضغط #B3E5FC وإطار أزرق سماوي #03A9F4 وزوايا 22f
             for (sp in listOf(spinnerFilterCol, spinnerSortOrder)) {
                 val parentGroup = sp.parent as? ViewGroup
                 if (parentGroup != null && parentGroup.id != android.R.id.content && parentGroup !is ScrollView) {
@@ -781,9 +778,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                sp.background = createCleanWhiteDropdownBackground(cornerRadiusDp = 12)
-                sp.elevation = dpPx(1).toFloat()
-                sp.setPadding(dpPx(34), 0, dpPx(12), 0)
+                sp.background = createAccountingInteractiveDrawable(
+                    normalColor = "#E1F5FE",
+                    pressedColor = "#B3E5FC",
+                    strokeColor = "#03A9F4",
+                    radius = 22f
+                )
+                sp.elevation = 4f
+                sp.setPadding(0, 0, 0, 0)
 
                 val lp = sp.layoutParams
                 if (lp != null) {
@@ -843,37 +845,65 @@ class MainActivity : AppCompatActivity() {
         btnPageSetup.text = if (isActive) "⚙ إعدادات الصفحة والخطوط (مفعّلة)" else "⚙ إعدادات الصفحة والخطوط"
     }
 
-    private fun createCleanWhiteSpinnerAdapter(items: List<String>, textSizeSp: Float): ArrayAdapter<String> {
-        return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+    /**
+     * مطابق تماماً لـ sheetsAdapter في Arabic-Accounting-Android-App:
+     * نص أبيض عريض في المنتصف تماماً (Gravity.CENTER) بحجم 15f
+     */
+    private fun createAccountingWhiteTextAdapter(items: List<String>): ArrayAdapter<String> {
+        return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val tv = (convertView as? TextView) ?: TextView(context)
-                tv.text = getItem(position).orEmpty()
-                tv.setTextColor(Color.parseColor("#0F172A"))
-                tv.textSize = textSizeSp
-                tv.setTypeface(null, Typeface.BOLD)
-                tv.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                tv.setSingleLine(true)
-                tv.setPadding(dpPx(4), 0, dpPx(6), 0)
-                return tv
+                val view = super.getView(position, convertView, parent) as TextView
+                view.gravity = Gravity.CENTER
+                view.textAlignment = View.TEXT_ALIGNMENT_CENTER
+                view.setPadding(0, 0, 0, 0)
+                view.setTextColor(Color.WHITE)
+                view.setTypeface(null, Typeface.BOLD)
+                view.textSize = 15f
+                return view
             }
 
             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val tv = (convertView as? TextView) ?: TextView(context)
-                tv.text = getItem(position).orEmpty()
-                tv.setTextColor(Color.parseColor("#0F172A"))
-                tv.setBackgroundColor(Color.WHITE)
-                tv.textSize = textSizeSp
-                tv.setTypeface(null, Typeface.BOLD)
-                tv.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                tv.setPadding(dpPx(14), dpPx(12), dpPx(14), dpPx(12))
-                return tv
+                val view = super.getDropDownView(position, convertView, parent) as TextView
+                view.gravity = Gravity.CENTER
+                view.textAlignment = View.TEXT_ALIGNMENT_CENTER
+                view.setTypeface(null, Typeface.BOLD)
+                view.textSize = 15f
+                return view
+            }
+        }
+    }
+
+    /**
+     * مطابق تماماً لـ createDateAdapter في Arabic-Accounting-Android-App:
+     * نص داكن عريض في المنتصف تماماً (Gravity.CENTER) بحجم 14f على الخلفية السماوية الفاتحة
+     */
+    private fun createAccountingLightBlueAdapter(items: List<String>): ArrayAdapter<String> {
+        return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getView(position, convertView, parent) as TextView
+                view.gravity = Gravity.CENTER
+                view.textAlignment = View.TEXT_ALIGNMENT_CENTER
+                view.setPadding(0, 0, 0, 0)
+                view.setTextColor(Color.parseColor("#0D47A1"))
+                view.setTypeface(null, Typeface.BOLD)
+                view.textSize = 14f
+                return view
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = super.getDropDownView(position, convertView, parent) as TextView
+                view.gravity = Gravity.CENTER
+                view.textAlignment = View.TEXT_ALIGNMENT_CENTER
+                view.setTypeface(null, Typeface.BOLD)
+                view.textSize = 15f
+                return view
             }
         }
     }
 
     private fun updateFilterSpinnerOptions(sheetName: String) {
         val headers = SheetConfig.sheets[sheetName] ?: listOf("م")
-        spinnerFilterCol.adapter = createCleanWhiteSpinnerAdapter(headers, 14f)
+        spinnerFilterCol.adapter = createAccountingLightBlueAdapter(headers)
         spinnerFilterCol.post {
             if (spinnerFilterCol.width > 0) {
                 spinnerFilterCol.dropDownWidth = spinnerFilterCol.width
@@ -882,7 +912,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinners() {
-        comboBox1.adapter = createCleanWhiteSpinnerAdapter(SheetConfig.sheetNames, 15.5f)
+        comboBox1.adapter = createAccountingWhiteTextAdapter(SheetConfig.sheetNames)
 
         updateFilterSpinnerOptions(currentSheet)
 
@@ -892,7 +922,7 @@ class MainActivity : AppCompatActivity() {
             "حسب الرتبة",
             "حسب الاسم الكامل"
         )
-        spinnerSortOrder.adapter = createCleanWhiteSpinnerAdapter(sortOptions, 14f)
+        spinnerSortOrder.adapter = createAccountingLightBlueAdapter(sortOptions)
     }
 
     private fun setupListeners() {
