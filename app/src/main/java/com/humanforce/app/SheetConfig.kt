@@ -32,6 +32,17 @@ data class ForceRecord(
         }
     }
 
+    fun maxNonEmptyColumnIndex(): Int {
+        var maxIdx = 0
+        for (i in 1..8) {
+            if (getColumnValue(i).isNotBlank()) maxIdx = i
+        }
+        for ((k, v) in extraCols) {
+            if (v.isNotBlank() && k > maxIdx) maxIdx = k
+        }
+        return maxIdx
+    }
+
     fun extraColsToJson(): String {
         if (extraCols.isEmpty()) return ""
         val json = JSONObject()
@@ -61,7 +72,6 @@ data class ForceRecord(
 object SheetConfig {
     private const val PREFS_NAME = "SheetHeadersPrefs"
 
-    // حذف جميع عناوين التطبيق التسعة الافتراضية والإبقاء على عمود المسلسل "م" فقط كأساس
     val defaultSheets = linkedMapOf(
         "الضباط" to listOf("م"),
         "الأفراد" to listOf("م"),
@@ -83,7 +93,7 @@ object SheetConfig {
         for (sheetName in defaultSheets.keys) {
             val saved = prefs.getString(sheetName, null)
             if (!saved.isNullOrBlank()) {
-                val parsed = saved.split("	")
+                val parsed = saved.split("	").filterIndexed { idx, s -> idx == 0 || s.isNotEmpty() }
                 if (parsed.isNotEmpty()) {
                     sheets[sheetName] = parsed
                 }
@@ -91,7 +101,32 @@ object SheetConfig {
         }
     }
 
-    // اعتماد عناوين الجدول المستورد بالكامل دون دمجها مع أي عناوين سابقة، مع ضمان وجود عمود المسلسل "م" في البداية
+    fun resolveHeadersForExport(context: Context, sheetName: String, records: List<ForceRecord>): List<String> {
+        loadSavedHeaders(context)
+        val current = (sheets[sheetName] ?: listOf("م")).toMutableList()
+        if (current.isEmpty()) current.add("م")
+
+        var maxDataCol = 0
+        for (r in records) {
+            val m = r.maxNonEmptyColumnIndex()
+            if (m > maxDataCol) maxDataCol = m
+        }
+
+        if (maxDataCol + 1 > current.size) {
+            val defaults = listOf("م", "الرقم العسكري", "الرتبة", "الاسم الكامل")
+            for (i in current.size..maxDataCol) {
+                current.add(defaults.getOrElse(i) { "عمود ${i + 1}" })
+            }
+            sheets[sheetName] = current
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(sheetName, current.joinToString("	"))
+                .apply()
+        }
+
+        return current
+    }
+
     fun updateSheetHeaders(context: Context, sheetName: String, importedHeaders: List<String>, startsWithSerial: Boolean) {
         val cleaned = importedHeaders.map { it.trim() }
         val finalHeaders = mutableListOf<String>()
@@ -102,7 +137,6 @@ object SheetConfig {
                 finalHeaders.add(cleaned[i].ifEmpty { "عمود ${i + 1}" })
             }
         } else {
-            // إذا كان ملف الإكسل لا يبدأ بعمود مسلسل، نضيف "م" تلقائياً في البداية ثم نضع عناوين الإكسل كما هي
             finalHeaders.add("م")
             for (i in cleaned.indices) {
                 finalHeaders.add(cleaned[i].ifEmpty { "عمود ${i + 2}" })
