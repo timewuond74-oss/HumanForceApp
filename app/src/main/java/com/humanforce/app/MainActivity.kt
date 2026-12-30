@@ -145,8 +145,6 @@ class MainActivity : AppCompatActivity() {
                         }
                     } ?: Pair(0, 0)
 
-                    FileExportManager.performAutoBackup(this, dbHelper)
-
                     runOnUiThread {
                         progressDialog.dismiss()
                         val (added, skipped) = resultPair
@@ -184,16 +182,6 @@ class MainActivity : AppCompatActivity() {
             e.printStackTrace()
             Toast.makeText(this, "خطأ في تشغيل الشاشة: ${e.message}", Toast.LENGTH_LONG).show()
         }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
-    }
-
-    override fun onStop() {
-        super.onStop()
-        bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
     }
 
     override fun onDestroy() {
@@ -397,10 +385,6 @@ class MainActivity : AppCompatActivity() {
         setupDedicatedPageSetupBar()
     }
 
-    /**
-     * مطابق تماماً لدالة createInteractiveDrawable في تطبيق Arabic-Accounting-Android-App:
-     * خلفية مستطيلة بزوايا دائرية (26f / 22f) وإطار 3px وتأثير ضغط تفاعلي RippleDrawable
-     */
     private fun createAccountingInteractiveDrawable(
         normalColor: String,
         pressedColor: String,
@@ -713,8 +697,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // مطابق لـ cmbSheets في Arabic-Accounting-Android-App:
-            // لون أزرق سماوي #03A9F4 مع إطار #0277BD وزوايا دائرية 26f وارتفاع elevation 6f
             comboBox1.background = createAccountingInteractiveDrawable(
                 normalColor = "#03A9F4",
                 pressedColor = "#0288D1",
@@ -729,7 +711,6 @@ class MainActivity : AppCompatActivity() {
                 1f
             )
 
-            // بطاقة الأيقونة المستقلة على اليمين خارج الزر تماماً مع حركة تكبير ناعمة عند تغيير الكشف
             rightIconCard = FrameLayout(this).apply {
                 background = createRightIconCardBackground()
                 elevation = 6f
@@ -767,8 +748,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleFilterAndSortDropdownsLikeAccountingApp() {
         try {
-            // مطابق لـ cmbMonth و cmbYear في Arabic-Accounting-Android-App:
-            // خلفية سماوية فاتحة #E1F5FE مع حالة ضغط #B3E5FC وإطار أزرق سماوي #03A9F4 وزوايا 22f
             for (sp in listOf(spinnerFilterCol, spinnerSortOrder)) {
                 val parentGroup = sp.parent as? ViewGroup
                 if (parentGroup != null && parentGroup.id != android.R.id.content && parentGroup !is ScrollView) {
@@ -845,10 +824,6 @@ class MainActivity : AppCompatActivity() {
         btnPageSetup.text = if (isActive) "⚙ إعدادات الصفحة والخطوط (مفعّلة)" else "⚙ إعدادات الصفحة والخطوط"
     }
 
-    /**
-     * مطابق تماماً لـ sheetsAdapter في Arabic-Accounting-Android-App:
-     * نص أبيض عريض في المنتصف تماماً (Gravity.CENTER) بحجم 15f
-     */
     private fun createAccountingWhiteTextAdapter(items: List<String>): ArrayAdapter<String> {
         return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -873,10 +848,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * مطابق تماماً لـ createDateAdapter في Arabic-Accounting-Android-App:
-     * نص داكن عريض في المنتصف تماماً (Gravity.CENTER) بحجم 14f على الخلفية السماوية الفاتحة
-     */
     private fun createAccountingLightBlueAdapter(items: List<String>): ArrayAdapter<String> {
         return object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -1004,6 +975,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         bgExecutor.execute {
                             try {
+                                SheetConfig.resolveHeadersForExport(this, currentSheet, selectedRecordsToExport)
                                 val path = FileExportManager.exportToPdf(this, currentSheet, customTitle, selectedRecordsToExport)
                                 runOnUiThread {
                                     pd.dismiss()
@@ -1292,7 +1264,6 @@ class MainActivity : AppCompatActivity() {
 
         val record = buildRecordFromInputs()
         dbHelper.insertRecord(record)
-        bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
         clearInputs()
         loadSheetRecords()
         Toast.makeText(this, "تمت الإضافة بنجاح", Toast.LENGTH_SHORT).show()
@@ -1312,7 +1283,6 @@ class MainActivity : AppCompatActivity() {
 
         val updated = buildRecordFromInputs(existingId = current.id, sheet = current.sheetName)
         dbHelper.updateRecord(updated)
-        bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
         clearInputs()
         loadSheetRecords()
         Toast.makeText(this, "تم التعديل بنجاح", Toast.LENGTH_SHORT).show()
@@ -1329,7 +1299,6 @@ class MainActivity : AppCompatActivity() {
             .setMessage("هل أنت متأكد من حذف سجل [${current.col4.ifEmpty { current.col2 }}]؟")
             .setPositiveButton("نعم، احذف") { _, _ ->
                 dbHelper.deleteRecord(current.id, current.sheetName)
-                bgExecutor.execute { FileExportManager.performAutoBackup(this, dbHelper) }
                 clearInputs()
                 loadSheetRecords()
                 Toast.makeText(this, "تم الحذف", Toast.LENGTH_SHORT).show()

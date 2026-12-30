@@ -1,7 +1,6 @@
 package com.humanforce.app
 
 import android.app.AlertDialog
-import android.app.ProgressDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -18,11 +17,9 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.Environment
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -37,16 +34,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import java.io.File
-import java.io.FileInputStream
-import java.io.InputStream
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.Executors
 
 class LoginActivity : AppCompatActivity() {
 
@@ -56,17 +45,7 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var btnLogin: Button
     private lateinit var btnFingerprint: ImageButton
     private var btnChangeCredentialsView: View? = null
-    private var btnRestoreBackupView: View? = null
     private var biometricCancellationSignal: CancellationSignal? = null
-    private val bgExecutor = Executors.newSingleThreadExecutor()
-
-    private val pickBackupFileLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            restoreBackupFromUri(uri)
-        }
-    }
 
     companion object {
         private const val PREFS_NAME = "HumanForceAuthPrefs"
@@ -88,6 +67,8 @@ class LoginActivity : AppCompatActivity() {
         etPassword = findViewById(R.id.etPassword)
         btnLogin = findViewById(R.id.btnLogin)
 
+        hideRestoreBackupButtonIfPresent(window.decorView)
+
         val changeId = resources.getIdentifier("tvChangeCredentials", "id", packageName)
             .takeIf { it != 0 }
             ?: resources.getIdentifier("btnChangeCredentials", "id", packageName)
@@ -97,16 +78,6 @@ class LoginActivity : AppCompatActivity() {
             ?: resources.getIdentifier("tvChangePassword", "id", packageName)
 
         btnChangeCredentialsView = if (changeId != 0) findViewById(changeId) else findChangeCredentialsViewByText(window.decorView)
-
-        val restoreId = resources.getIdentifier("btnRestoreBackup", "id", packageName)
-            .takeIf { it != 0 }
-            ?: resources.getIdentifier("tvRestoreBackup", "id", packageName)
-                .takeIf { it != 0 }
-            ?: resources.getIdentifier("btnBackupRestore", "id", packageName)
-                .takeIf { it != 0 }
-            ?: resources.getIdentifier("btnRestore", "id", packageName)
-
-        btnRestoreBackupView = if (restoreId != 0) findViewById(restoreId) else findRestoreBackupViewByText(window.decorView)
 
         setupBiometricButtonNextToFields()
 
@@ -118,18 +89,41 @@ class LoginActivity : AppCompatActivity() {
             showChangeCredentialsDialog()
         }
 
-        btnRestoreBackupView?.setOnClickListener {
-            showRestoreBackupFromLoginDialog()
-        }
-
         if (isBiometricAvailable() && prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) {
             etUsername.postDelayed({ startBiometricPrompt() }, 300)
         }
     }
 
+    private fun hideRestoreBackupButtonIfPresent(root: View?) {
+        if (root == null) return
+        val backupIds = listOf("btnRestoreBackup", "tvRestoreBackup", "btnRestore", "tvRestore")
+        for (idName in backupIds) {
+            val resId = resources.getIdentifier(idName, "id", packageName)
+            if (resId != 0) {
+                findViewById<View>(resId)?.visibility = View.GONE
+            }
+        }
+        hideBackupViewsByText(root)
+    }
+
+    private fun hideBackupViewsByText(root: View?) {
+        if (root == null) return
+        if (root is TextView) {
+            val t = root.text?.toString().orEmpty()
+            if (t.contains("نسخة احتياطية") || t.contains("استعادة")) {
+                root.visibility = View.GONE
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                hideBackupViewsByText(root.getChildAt(i))
+            }
+        }
+    }
+
     private fun findChangeCredentialsViewByText(root: View?): View? {
         if (root == null) return null
-        if (root is TextView) {
+        if (root is TextView && root.visibility == View.VISIBLE) {
             val t = root.text?.toString().orEmpty()
             if (t.contains("تغيير") || t.contains("كلمة المرور") || t.contains("بيانات الدخول")) {
                 return root
@@ -144,351 +138,10 @@ class LoginActivity : AppCompatActivity() {
         return null
     }
 
-    private fun findRestoreBackupViewByText(root: View?): View? {
-        if (root == null) return null
-        if (root is TextView) {
-            val t = root.text?.toString().orEmpty()
-            if (t.contains("استعادة") || t.contains("نسخة احتياطية") || t.contains("النسخة الاحتياطية")) {
-                return root
-            }
-        }
-        if (root is ViewGroup) {
-            for (i in 0 until root.childCount) {
-                val found = findRestoreBackupViewByText(root.getChildAt(i))
-                if (found != null) return found
-            }
-        }
-        return null
-    }
-
     override fun onPause() {
         super.onPause()
         biometricCancellationSignal?.cancel()
         biometricCancellationSignal = null
-    }
-
-    override fun onDestroy() {
-        bgExecutor.shutdown()
-        super.onDestroy()
-    }
-
-    private fun findAvailableBackupFiles(): List<File> {
-        val found = mutableListOf<File>()
-        val dirs = listOfNotNull(
-            File(Environment.getExternalStorageDirectory(), "HumanForceBackup"),
-            File(Environment.getExternalStorageDirectory(), "HumanForceApp"),
-            File(Environment.getExternalStorageDirectory(), "Documents/HumanForceBackup"),
-            File(Environment.getExternalStorageDirectory(), "Download/HumanForceBackup"),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-            getExternalFilesDir(null),
-            filesDir
-        )
-
-        for (dir in dirs) {
-            if (dir.exists() && dir.isDirectory) {
-                dir.listFiles()?.forEach { file ->
-                    if (file.isFile && file.length() > 0L) {
-                        val nameLower = file.name.lowercase(Locale.ENGLISH)
-                        val isBackupFile = (nameLower.contains("backup") || nameLower.contains("نسخة") || nameLower.contains("humanforce")) &&
-                            (nameLower.endsWith(".xlsx") || nameLower.endsWith(".db") || nameLower.endsWith(".sqlite"))
-                        if (isBackupFile && found.none { it.absolutePath == file.absolutePath }) {
-                            found.add(file)
-                        }
-                    }
-                }
-            }
-        }
-        return found.sortedByDescending { it.lastModified() }
-    }
-
-    private fun showRestoreBackupFromLoginDialog() {
-        val backups = findAvailableBackupFiles()
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dpToPx(18), dpToPx(12), dpToPx(18), dpToPx(16))
-            setBackgroundColor(Color.WHITE)
-        }
-
-        lateinit var dialog: AlertDialog
-
-        if (backups.isEmpty()) {
-            val tvEmpty = TextView(this).apply {
-                text = "لم يتم العثور على نسخ احتياطية تلقائية محفوظة على الجهاز. يمكنك اختيار ملف النسخة الاحتياطية يدوياً من الهاتف."
-                textSize = 14f
-                setTextColor(Color.parseColor("#334155"))
-                setLineSpacing(0f, 1.25f)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dpToPx(14) }
-            }
-            container.addView(tvEmpty)
-        } else {
-            val tvInfo = TextView(this).apply {
-                text = "اختر النسخة الاحتياطية المطلوب استعادتها (${backups.size} نسخة متوفرة):"
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#0F172A"))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dpToPx(10) }
-            }
-            container.addView(tvInfo)
-
-            val dateFmt = SimpleDateFormat("yyyy-MM-dd  hh:mm a", Locale.ENGLISH)
-            val listLayout = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-            }
-
-            backups.take(8).forEach { file ->
-                val sizeKb = (file.length() / 1024L).coerceAtLeast(1L)
-                val dateStr = dateFmt.format(Date(file.lastModified()))
-                val itemBtn = Button(this).apply {
-                    text = "${file.name}" + 10.toChar() + "التاريخ: $dateStr  |  الحجم: ${sizeKb} KB"
-                    textSize = 13.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(Color.parseColor("#0F172A"))
-                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                    isAllCaps = false
-                    setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dpToPx(10).toFloat()
-                        setColor(Color.parseColor("#F0F9FF"))
-                        setStroke(dpToPx(1), Color.parseColor("#7DD3FC"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dpToPx(8) }
-                    setOnClickListener {
-                        dialog.dismiss()
-                        restoreBackupFromFile(file)
-                    }
-                }
-                listLayout.addView(itemBtn)
-            }
-
-            val scroll = ScrollView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    dpToPx(210)
-                ).apply { bottomMargin = dpToPx(10) }
-                addView(listLayout)
-            }
-            container.addView(scroll)
-        }
-
-        val btnPickManual = Button(this).apply {
-            text = "اختيار ملف نسخة احتياطية من الهاتف"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            isAllCaps = false
-            setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10))
-            background = GradientDrawable().apply {
-                cornerRadius = dpToPx(10).toFloat()
-                setColor(Color.parseColor("#0284C7"))
-                setStroke(dpToPx(1), Color.parseColor("#0369A1"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dpToPx(8) }
-            setOnClickListener {
-                dialog.dismiss()
-                pickBackupFileLauncher.launch(arrayOf("*/*"))
-            }
-        }
-        container.addView(btnPickManual)
-
-        val btnCancel = Button(this).apply {
-            text = "إلغاء"
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F172A"))
-            isAllCaps = false
-            setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10))
-            background = GradientDrawable().apply {
-                cornerRadius = dpToPx(10).toFloat()
-                setColor(Color.parseColor("#E2E8F0"))
-                setStroke(dpToPx(1), Color.parseColor("#94A3B8"))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            setOnClickListener { dialog.dismiss() }
-        }
-        container.addView(btnCancel)
-
-        dialog = AlertDialog.Builder(this)
-            .setCustomTitle(DialogStyler.createHeaderView(this, "استعادة نسخة احتياطية", "استرجاع البيانات المحفوظة"))
-            .setView(container)
-            .create()
-
-        DialogStyler.showStyled(this, dialog)
-    }
-
-    private fun restoreBackupFromFile(backupFile: File) {
-        val pd = ProgressDialog(this).apply {
-            setTitle("استعادة النسخة الاحتياطية")
-            setMessage("جاري استعادة البيانات من ${backupFile.name}...")
-            setCancelable(false)
-            show()
-        }
-
-        bgExecutor.execute {
-            try {
-                val dbHelper = DatabaseHelper(this)
-                val nameLower = backupFile.name.lowercase(Locale.ENGLISH)
-                if (nameLower.endsWith(".db") || nameLower.endsWith(".sqlite")) {
-                    val targetDb = getDatabasePath(dbHelper.databaseName)
-                    dbHelper.close()
-                    FileInputStream(backupFile).use { input ->
-                        targetDb.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    runOnUiThread {
-                        pd.dismiss()
-                        Toast.makeText(this, "تمت استعادة قاعدة البيانات بنجاح! يمكنك تسجيل الدخول الآن.", Toast.LENGTH_LONG).show()
-                    }
-                } else {
-                    val restoredCount = restoreExcelBackupStream(dbHelper, backupFile)
-                    dbHelper.close()
-                    runOnUiThread {
-                        pd.dismiss()
-                        Toast.makeText(this, "تمت استعادة $restoredCount سجل من النسخة الاحتياطية بنجاح!", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    pd.dismiss()
-                    Toast.makeText(this, "فشلت استعادة النسخة الاحتياطية: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun restoreBackupFromUri(uri: Uri) {
-        val pd = ProgressDialog(this).apply {
-            setTitle("استعادة النسخة الاحتياطية")
-            setMessage("جاري قراءة واستعادة ملف النسخة الاحتياطية...")
-            setCancelable(false)
-            show()
-        }
-
-        bgExecutor.execute {
-            try {
-                val tempFile = File(cacheDir, "temp_restore_backup.xlsx")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    tempFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                } ?: throw IllegalStateException("تعذر فتح الملف المحدد")
-
-                val headerBytes = ByteArray(16)
-                FileInputStream(tempFile).use { it.read(headerBytes) }
-                val headerStr = String(headerBytes, Charsets.US_ASCII)
-
-                val dbHelper = DatabaseHelper(this)
-                if (headerStr.startsWith("SQLite format 3")) {
-                    val targetDb = getDatabasePath(dbHelper.databaseName)
-                    dbHelper.close()
-                    FileInputStream(tempFile).use { input ->
-                        targetDb.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    tempFile.delete()
-                    runOnUiThread {
-                        pd.dismiss()
-                        Toast.makeText(this, "تمت استعادة قاعدة البيانات بنجاح! يمكنك تسجيل الدخول الآن.", Toast.LENGTH_LONG).show()
-                    }
-                } else {
-                    val restoredCount = restoreExcelBackupStream(dbHelper, tempFile)
-                    dbHelper.close()
-                    tempFile.delete()
-                    runOnUiThread {
-                        pd.dismiss()
-                        Toast.makeText(this, "تمت استعادة $restoredCount سجل من النسخة الاحتياطية بنجاح!", Toast.LENGTH_LONG).show()
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    pd.dismiss()
-                    Toast.makeText(this, "فشلت استعادة النسخة الاحتياطية: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
-    private fun restoreExcelBackupStream(dbHelper: DatabaseHelper, excelFile: File): Int {
-        val directMethods = FileExportManager::class.java.methods.filter {
-            it.name.contains("restore", ignoreCase = true)
-        }
-        for (m in directMethods) {
-            val params = m.parameterTypes
-            try {
-                when {
-                    params.size == 3 && File::class.java.isAssignableFrom(params[2]) -> {
-                        val res = m.invoke(FileExportManager, this, dbHelper, excelFile)
-                        if (res is Number) return res.toInt()
-                        return 1
-                    }
-                    params.size == 3 && Uri::class.java.isAssignableFrom(params[2]) -> {
-                        val res = m.invoke(FileExportManager, this, dbHelper, Uri.fromFile(excelFile))
-                        if (res is Number) return res.toInt()
-                        return 1
-                    }
-                    params.size == 3 && InputStream::class.java.isAssignableFrom(params[2]) -> {
-                        FileInputStream(excelFile).use { input ->
-                            val res = m.invoke(FileExportManager, this, dbHelper, input)
-                            if (res is Number) return res.toInt()
-                            return 1
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-
-        var totalRestored = 0
-        val multiSheetMethods = FileExportManager::class.java.methods.filter {
-            it.name.contains("parseAll", ignoreCase = true) || it.name.contains("Sheets", ignoreCase = true)
-        }
-        for (m in multiSheetMethods) {
-            if (m.parameterTypes.size == 1 && InputStream::class.java.isAssignableFrom(m.parameterTypes[0])) {
-                try {
-                    FileInputStream(excelFile).use { input ->
-                        val mapResult = m.invoke(FileExportManager, input) as? Map<*, *>
-                        if (mapResult != null && mapResult.isNotEmpty()) {
-                            for ((sheetKey, rowsVal) in mapResult) {
-                                val sName = sheetKey?.toString() ?: continue
-                                @Suppress("UNCHECKED_CAST")
-                                val rows = rowsVal as? List<List<String>> ?: continue
-                                val (added, _) = dbHelper.importRows(sName, rows, true)
-                                totalRestored += added
-                            }
-                            return totalRestored
-                        }
-                    }
-                } catch (_: Exception) {
-                }
-            }
-        }
-
-        val defaultSheet = SheetConfig.sheetNames.firstOrNull() ?: "الضباط"
-        FileInputStream(excelFile).use { input ->
-            val rows = FileExportManager.parseExcelXlsx(input)
-            val (added, _) = dbHelper.importRows(defaultSheet, rows, true)
-            totalRestored += added
-        }
-        return totalRestored
     }
 
     private fun setupBiometricButtonNextToFields() {
