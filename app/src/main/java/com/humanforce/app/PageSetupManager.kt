@@ -207,8 +207,48 @@ object AppFonts {
         "HARMATTAN" to ("harmattan" to "Harmattan")
     )
 
+    // ربط الخطوط الإضافية بأسماء موارد res/font النظيفة (أحرف صغيرة وشرطة سفلية فقط) + مسارات assets البديلة
+    private val customDirectFonts = mapOf(
+        "ARIALBD" to Triple(listOf("arialbd"), listOf("arialbd.ttf"), "Arial"),
+        "AREF_BOLD_CUSTOM" to Triple(listOf("aref_bold", "aref_ruqaa_bold"), listOf("aref-bold.ttf", "aref_bold.ttf"), "Aref Ruqaa"),
+        "PTBLDMRR" to Triple(listOf("ptbldmrr", "ptbldmr"), listOf("PTBLDMRR.ttf", "PTBLDMRR.TTF", "ptbldmrr.ttf"), "PT Bold Mirror"),
+        "SPBLDJUT_0" to Triple(listOf("spbldjut_0", "spbldjut"), listOf("spbldjut_0.ttf", "SPBLDJUT_0.ttf", "SPBLDJUT.TTF"), "PT Simple Bold Jut"),
+        "ANDLSO" to Triple(listOf("andlso"), listOf("andlso.ttf", "ANDLSO.TTF"), "Andalus"),
+        "ESFAHAN" to Triple(listOf("esfahan"), listOf("esfahan.ttf", "ESFAHAN.TTF"), "Esfahan"),
+        "AMIRI_BOLD_CUSTOM" to Triple(listOf("amiri_bold"), listOf("amiri-bold.ttf", "amiri_bold.ttf"), "Amiri"),
+        "HACEN_SAMRA_LT" to Triple(listOf("hacen_samra_lt", "hacen_samra"), listOf("hacen-samra-It.ttf", "hacen-samra-lt.ttf", "hacen_samra_lt.ttf"), "Hacen Samra Lt"),
+        "OLDOUTSH" to Triple(listOf("oldoutsh"), listOf("OLDOUTSH.TTF", "oldoutsh.ttf"), "Old Outsh"),
+        "DTNASKH4" to Triple(listOf("dtnaskh4"), listOf("DTNASKH4.TTF", "dtnaskh4.ttf"), "DT Naskh 4"),
+        "DTNASKH2" to Triple(listOf("dtnaskh2"), listOf("DTNASKH2.TTF", "dtnaskh2.ttf"), "DT Naskh 2"),
+        "MOHAMMAD_ANNOKTAH" to Triple(listOf("mohammad_annoktah"), listOf("mohammad_annoktah.ttf"), "Mohammad Annoktah"),
+        "MCS_ARAFAT" to Triple(listOf("mcs_arafat_su_normal", "mcs_arafat"), listOf("MCS Arafat S_U normal..ttf", "mcs_arafat_su_normal.ttf"), "MCS Arafat"),
+        "SULTAN_RUQAH" to Triple(listOf("sultan_ruqah_wind_longo_0", "sultan_ruqah"), listOf("Sultan Ruqah Wind Longo_0.ttf", "sultan_ruqah_wind_longo_0.ttf"), "Sultan Ruqah"),
+        "KAF_AREF_SALT" to Triple(listOf("kaf_aref_ruqaa_salt_sw", "kaf_aref_salt"), listOf("KAF AREF RUQAA SALT-SW !.otf", "kaf_aref_ruqaa_salt_sw.otf"), "KAF Aref Ruqaa Salt"),
+        "KAF_AREF_RUQAA" to Triple(listOf("kaf_aref_ruqaa"), listOf("KAF AREF RUQAA !.otf", "kaf_aref_ruqaa.otf"), "KAF Aref Ruqaa")
+    )
+
     fun resolve(context: Context, key: String, bold: Boolean): Typeface {
         val style = if (bold) Typeface.BOLD else Typeface.NORMAL
+
+        customDirectFonts[key]?.let { (resCandidates, assetCandidates, _) ->
+            for (resName in resCandidates) {
+                val id = context.resources.getIdentifier(resName, "font", context.packageName)
+                if (id != 0) {
+                    ResourcesCompat.getFont(context, id)?.let { font ->
+                        return if (bold) Typeface.create(font, Typeface.BOLD) else font
+                    }
+                }
+            }
+            for (assetName in assetCandidates) {
+                for (prefix in listOf("", "fonts/")) {
+                    try {
+                        val tf = Typeface.createFromAsset(context.assets, prefix + assetName)
+                        return if (bold) Typeface.create(tf, Typeface.BOLD) else tf
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
         files[key]?.let { (base, _) ->
             val name = base + if (bold) "_bold" else "_regular"
             val id = context.resources.getIdentifier(name, "font", context.packageName)
@@ -229,10 +269,13 @@ object AppFonts {
         return Typeface.create(family, style)
     }
 
-    fun officeName(key: String): String = files[key]?.second ?: when (key) {
-        "SERIF" -> "Times New Roman"
-        "MONOSPACE" -> "Courier New"
-        else -> "Arial"
+    fun officeName(key: String): String {
+        customDirectFonts[key]?.let { return it.third }
+        return files[key]?.second ?: when (key) {
+            "SERIF" -> "Times New Roman"
+            "MONOSPACE" -> "Courier New"
+            else -> "Arial"
+        }
     }
 }
 
@@ -244,6 +287,22 @@ object PageSetupManager {
         "خط نسخ/رقعة (Serif)",
         "خط حديث (Sans-Serif)",
         "خط ثابت العرض (Monospace)",
+        "Arial Bold (عريض قياسي)",
+        "PT Bold Mirror (PTBLDMRR)",
+        "PT Simple Bold Jut (SPBLDJUT)",
+        "الأندلس (Andalus - andlso)",
+        "أصفهان (Esfahan)",
+        "حسن سمراء (Hacen Samra Lt)",
+        "أميري عريض (Amiri Bold)",
+        "عارف رقعة عريض (Aref Bold)",
+        "كاف عارف رقعة (KAF Aref Ruqaa)",
+        "كاف عارف رقعة مزخرف (KAF Salt-SW)",
+        "سلطان رقعة (Sultan Ruqah)",
+        "ديوان نسخ 2 (DT Naskh 2)",
+        "ديوان نسخ 4 (DT Naskh 4)",
+        "محمد النقطة (Mohammad Annoktah)",
+        "عرفات عادي (MCS Arafat)",
+        "أولد أوتش (OLDOUTSH)",
         "أميري (Amiri - نسخ أصيل)",
         "القاهرة (Cairo - عصري)",
         "تجوال (Tajawal - واضح)",
@@ -269,6 +328,22 @@ object PageSetupManager {
         "SERIF",
         "SANS_SERIF",
         "MONOSPACE",
+        "ARIALBD",
+        "PTBLDMRR",
+        "SPBLDJUT_0",
+        "ANDLSO",
+        "ESFAHAN",
+        "HACEN_SAMRA_LT",
+        "AMIRI_BOLD_CUSTOM",
+        "AREF_BOLD_CUSTOM",
+        "KAF_AREF_RUQAA",
+        "KAF_AREF_SALT",
+        "SULTAN_RUQAH",
+        "DTNASKH2",
+        "DTNASKH4",
+        "MOHAMMAD_ANNOKTAH",
+        "MCS_ARAFAT",
+        "OLDOUTSH",
         "AMIRI",
         "CAIRO",
         "TAJAWAL",
