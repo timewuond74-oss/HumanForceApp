@@ -24,6 +24,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.text.InputType
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -100,13 +103,12 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun resolveAndlsoTypeface(): Typeface {
-        val exactId = R.font.andlso
         try {
-            ResourcesCompat.getFont(this, exactId)?.let { return it }
+            ResourcesCompat.getFont(this, R.font.andlso)?.let { return it }
         } catch (_: Exception) {}
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
-                return resources.getFont(exactId)
+                return resources.getFont(R.font.andlso)
             } catch (_: Exception) {}
         }
 
@@ -174,18 +176,20 @@ class LoginActivity : AppCompatActivity() {
             if (parent != null) {
                 val idx = parent.indexOfChild(titleView)
                 val oldLp = titleView.layoutParams as? ViewGroup.MarginLayoutParams
+                val targetText = titleView.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "نظام إدارة القوى البشرية"
                 parent.removeView(titleView)
 
                 val andlsoTypeface = resolveAndlsoTypeface()
-                val threeDTitle = ThreeDAndlsoTitleView(this, "نظام إدارة القوى البشرية", andlsoTypeface).apply {
+                val threeDTitle = ThreeDAndlsoTitleView(this, targetText, andlsoTypeface).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        dpToPx(76)
+                        dpToPx(82)
                     ).apply {
                         topMargin = oldLp?.topMargin ?: dpToPx(4)
                         bottomMargin = oldLp?.bottomMargin ?: dpToPx(10)
-                        marginStart = dpToPx(8)
-                        marginEnd = dpToPx(8)
+                        marginStart = dpToPx(6)
+                        marginEnd = dpToPx(6)
                     }
                 }
                 parent.addView(threeDTitle, idx)
@@ -512,7 +516,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * رسم عنوان التطبيق بخط الأندلس (R.font.andlso) بتصميم 3D ذهبي-ملكي احترافي وجذاب
+     * رسم عنوان التطبيق بخط الأندلس (R.font.andlso) بتصميم 3D ذهبي-ملكي باستخدام StaticLayout للحفاظ على اتصال الحروف العربية بدقة تامة
      */
     private class ThreeDAndlsoTitleView(
         context: Context,
@@ -521,100 +525,114 @@ class LoginActivity : AppCompatActivity() {
     ) : View(context) {
         private val density = resources.displayMetrics.density
 
-        private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
+        private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = andlsoTypeface
             isFakeBoldText = true
+            isSubpixelText = true
+            isLinearText = true
         }
-        private val extrudePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = andlsoTypeface
-            isFakeBoldText = true
-        }
-        private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = andlsoTypeface
-            isFakeBoldText = true
-            style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-        }
-        private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = andlsoTypeface
-            isFakeBoldText = true
-            color = Color.argb(215, 255, 251, 235)
-        }
-        private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = andlsoTypeface
-            isFakeBoldText = true
+
+        private fun buildLayout(widthPx: Int): StaticLayout {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                StaticLayout.Builder.obtain(titleText, 0, titleText.length, textPaint, widthPx)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(0f, 1.0f)
+                    .setIncludePad(false)
+                    .build()
+            } else {
+                @Suppress("DEPRECATION")
+                StaticLayout(titleText, textPaint, widthPx, Layout.Alignment.ALIGN_CENTER, 1.0f, 0f, false)
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (width <= 0 || height <= 0) return
 
-            var textSizePx = 35f * density
-            facePaint.textSize = textSizePx
-            val maxW = width * 0.95f
-            val measured = facePaint.measureText(titleText)
+            var textSizePx = 36f * density
+            textPaint.textSize = textSizePx
+            val maxW = width * 0.94f
+            val measured = textPaint.measureText(titleText)
             if (measured > maxW && measured > 0f) {
                 textSizePx *= (maxW / measured)
+                textPaint.textSize = textSizePx
             }
 
-            shadowPaint.textSize = textSizePx
-            extrudePaint.textSize = textSizePx
-            outlinePaint.textSize = textSizePx
-            bevelPaint.textSize = textSizePx
-            facePaint.textSize = textSizePx
-            outlinePaint.strokeWidth = 2.2f * density
+            val layout = buildLayout(width)
+            val startY = ((height - layout.height) / 2f).coerceAtLeast(2f * density)
 
-            val cx = width / 2f
-            val fm = facePaint.fontMetrics
-            val baseline = (height / 2f) - ((fm.ascent + fm.descent) / 2f)
+            // 1. ظل إسقاطي عميق خلف النص
+            canvas.save()
+            canvas.translate(2.6f * density, startY + 5.2f * density)
+            textPaint.style = Paint.Style.FILL
+            textPaint.shader = null
+            textPaint.color = Color.parseColor("#020617")
+            textPaint.setShadowLayer(14f * density, 0f, 6f * density, Color.argb(225, 2, 6, 23))
+            layout.draw(canvas)
+            textPaint.clearShadowLayer()
+            canvas.restore()
 
-            // 1. ظل إسقاطي ثلاثي الأبعاد ناعم خلف النص
-            shadowPaint.setShadowLayer(14f * density, 0f, 6.5f * density, Color.argb(220, 2, 6, 23))
-            shadowPaint.color = Color.parseColor("#020617")
-            canvas.drawText(titleText, cx + 2.8f * density, baseline + 5.0f * density, shadowPaint)
-            shadowPaint.clearShadowLayer()
-
-            // 2. طبقات البثق ثلاثي الأبعاد بتدرج كحلي-ذهبي برونزي عميق (9 طبقات)
-            val layers = 9
+            // 2. طبقات البثق ثلاثي الأبعاد بتدرج كحلي-برونزي ملكي (10 طبقات)
+            val layers = 10
             for (i in layers downTo 1) {
                 val ratio = i.toFloat() / layers.toFloat()
-                val dx = i * 0.30f * density
-                val dy = i * 0.48f * density
-                val r = (14 + (54 * (1f - ratio))).toInt()
-                val g = (28 + (66 * (1f - ratio))).toInt()
-                val b = (72 + (88 * (1f - ratio))).toInt()
-                extrudePaint.color = Color.rgb(r, g, b)
-                canvas.drawText(titleText, cx + dx, baseline + dy, extrudePaint)
+                val dx = i * 0.28f * density
+                val dy = i * 0.45f * density
+                val r = (12 + (58 * (1f - ratio))).toInt()
+                val g = (25 + (68 * (1f - ratio))).toInt()
+                val b = (68 + (82 * (1f - ratio))).toInt()
+
+                canvas.save()
+                canvas.translate(dx, startY + dy)
+                textPaint.style = Paint.Style.FILL
+                textPaint.shader = null
+                textPaint.color = Color.rgb(r, g, b)
+                layout.draw(canvas)
+                canvas.restore()
             }
 
             // 3. إطار تحديد خارجي داكن لإبراز انحناءات وزخارف خط الأندلس
-            outlinePaint.color = Color.parseColor("#071942")
-            canvas.drawText(titleText, cx, baseline, outlinePaint)
+            canvas.save()
+            canvas.translate(0f, startY)
+            textPaint.style = Paint.Style.STROKE
+            textPaint.strokeJoin = Paint.Join.ROUND
+            textPaint.strokeCap = Paint.Cap.ROUND
+            textPaint.strokeWidth = 2.4f * density
+            textPaint.shader = null
+            textPaint.color = Color.parseColor("#071942")
+            layout.draw(canvas)
+            canvas.restore()
 
             // 4. لمعة حافة علوية (Top Specular Bevel)
-            canvas.drawText(titleText, cx - 0.7f * density, baseline - 0.9f * density, bevelPaint)
+            canvas.save()
+            canvas.translate(-0.65f * density, startY - 0.85f * density)
+            textPaint.style = Paint.Style.FILL
+            textPaint.shader = null
+            textPaint.color = Color.argb(220, 255, 251, 235)
+            layout.draw(canvas)
+            canvas.restore()
 
-            // 5. الواجهة الأمامية المعدنية المتدرجة (أبيض ناصع -> ذهبي لامع -> سماوي ملكي -> ذهبي دافئ)
-            facePaint.shader = LinearGradient(
+            // 5. الواجهة الأمامية المعدنية الفخمة بخط الأندلس (أبيض ناصع -> ذهبي ملكي -> سماوي ساطع -> ذهبي دافئ)
+            canvas.save()
+            canvas.translate(0f, startY)
+            textPaint.style = Paint.Style.FILL
+            textPaint.shader = LinearGradient(
                 0f,
-                baseline + fm.ascent,
                 0f,
-                baseline + fm.descent,
+                0f,
+                layout.height.toFloat().coerceAtLeast(1f),
                 intArrayOf(
                     Color.parseColor("#FFFFFF"),
                     Color.parseColor("#FEF08A"),
                     Color.parseColor("#38BDF8"),
                     Color.parseColor("#F59E0B")
                 ),
-                floatArrayOf(0f, 0.34f, 0.70f, 1f),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawText(titleText, cx, baseline, facePaint)
+            layout.draw(canvas)
+            textPaint.shader = null
+            canvas.restore()
         }
     }
 
