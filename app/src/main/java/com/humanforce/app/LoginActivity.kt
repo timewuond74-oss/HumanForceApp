@@ -71,6 +71,7 @@ class LoginActivity : AppCompatActivity() {
         btnLogin = findViewById(R.id.btnLogin)
 
         hideRestoreBackupButtonIfPresent(window.decorView)
+        updateTrialBannerDays(window.decorView)
 
         val changeId = resources.getIdentifier("tvChangeCredentials", "id", packageName)
             .takeIf { it != 0 }
@@ -97,6 +98,139 @@ class LoginActivity : AppCompatActivity() {
         if (isBiometricAvailable() && prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)) {
             etUsername.postDelayed({ startBiometricPrompt() }, 300)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateTrialBannerDays(window.decorView)
+    }
+
+    private fun updateTrialBannerDays(root: View?) {
+        if (root == null) return
+        val trialIds = listOf("tvTrialStatus", "tvLicenseStatus", "tvTrialInfo", "tvTrialBanner", "tvRemainingDays")
+        var targetTv: TextView? = null
+        for (idName in trialIds) {
+            val resId = resources.getIdentifier(idName, "id", packageName)
+            if (resId != 0) {
+                targetTv = findViewById(resId)
+                if (targetTv != null) break
+            }
+        }
+        if (targetTv == null) {
+            targetTv = findTrialTextViewByContent(root)
+        }
+        val tv = targetTv ?: return
+
+        try {
+            val licenseClass = Class.forName("com.humanforce.app.LicenseManager")
+            val isActivated = invokeLicenseBoolean(licenseClass, listOf("isActivated", "isAppActivated", "isFullVersion"))
+            if (isActivated == true) {
+                tv.text = "النسخة مفعّلة بالكامل ✓"
+                return
+            }
+
+            val daysLeft = invokeLicenseInt(
+                licenseClass,
+                listOf("getRemainingTrialDays", "getTrialDaysRemaining", "getDaysRemaining", "getRemainingDays")
+            ) ?: resolveRemainingDaysFromPrefs()
+
+            tv.text = if (daysLeft > 0) {
+                val dayWord = when (daysLeft) {
+                    1 -> "يوم واحد متبقٍ"
+                    2 -> "يومان متبقيان"
+                    in 3..10 -> "$daysLeft أيام متبقية"
+                    else -> "$daysLeft يوماً متبقياً"
+                }
+                "الفترة التجريبية المجانية ($dayWord)"
+            } else {
+                "انتهت الفترة التجريبية المجانية (0 أيام متبقية)"
+            }
+        } catch (e: Exception) {
+            val daysLeft = resolveRemainingDaysFromPrefs()
+            tv.text = if (daysLeft > 0) {
+                val dayWord = when (daysLeft) {
+                    1 -> "يوم واحد متبقٍ"
+                    2 -> "يومان متبقيان"
+                    in 3..10 -> "$daysLeft أيام متبقية"
+                    else -> "$daysLeft يوماً متبقياً"
+                }
+                "الفترة التجريبية المجانية ($dayWord)"
+            } else {
+                "الفترة التجريبية المجانية (7 أيام)"
+            }
+        }
+    }
+
+    private fun invokeLicenseBoolean(clazz: Class<*>, methodNames: List<String>): Boolean? {
+        for (name in methodNames) {
+            try {
+                val m = clazz.getMethod(name, Context::class.java)
+                val res = m.invoke(null, this)
+                if (res is Boolean) return res
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    private fun invokeLicenseInt(clazz: Class<*>, methodNames: List<String>): Int? {
+        for (name in methodNames) {
+            try {
+                val m = clazz.getMethod(name, Context::class.java)
+                val res = m.invoke(null, this)
+                if (res is Number) return res.toInt()
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    private fun resolveRemainingDaysFromPrefs(): Int {
+        val prefNames = listOf("HumanForceLicensePrefs", "LicensePrefs", "AppLicensePrefs", "HumanForcePrefs")
+        val dayInMillis = 24L * 60L * 60L * 1000L
+        val now = System.currentTimeMillis()
+
+        for (pName in prefNames) {
+            val sp = getSharedPreferences(pName, Context.MODE_PRIVATE)
+            if (sp.all.isEmpty()) continue
+
+            for ((k, v) in sp.all) {
+                val keyLower = k.lowercase()
+                if (v is Long && v > 1_600_000_000_000L) {
+                    if (keyLower.contains("end") || keyLower.contains("expir")) {
+                        val rem = ((v - now + dayInMillis - 1) / dayInMillis).toInt()
+                        return rem.coerceAtLeast(0)
+                    }
+                    if (keyLower.contains("start") || keyLower.contains("first") || keyLower.contains("install")) {
+                        val trialDays = sp.getInt("trial_days", 7)
+                        val endMillis = v + trialDays * dayInMillis
+                        val rem = ((endMillis - now + dayInMillis - 1) / dayInMillis).toInt()
+                        return rem.coerceAtLeast(0)
+                    }
+                }
+                if (v is Int && (keyLower.contains("remain") || keyLower.contains("days_left"))) {
+                    return v.coerceAtLeast(0)
+                }
+            }
+        }
+        return 7
+    }
+
+    private fun findTrialTextViewByContent(root: View?): TextView? {
+        if (root == null) return null
+        if (root is TextView && root !is EditText && root !is Button) {
+            val t = root.text?.toString().orEmpty()
+            if (t.contains("الفترة التجريبية") || t.contains("تجريبية") || t.contains("الترخيص")) {
+                return root
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findTrialTextViewByContent(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     private fun hideRestoreBackupButtonIfPresent(root: View?) {
@@ -175,7 +309,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * إعادة تصميم أيقونة واجهة التطبيق بشكل 3D احترافي وجذاب وبحجم أكبر (136dp)
+     * شعار ثلاثي الأبعاد: خلفية درع أزرق غائر للخلف مع بروز مجسمات القوى البشرية للأمام بوضوح وعمق 3D
      */
     private fun upgradeLoginLogoTo3D(root: View?) {
         val logoIds = listOf("ivLogo", "imgLogo", "ivAppLogo", "logoImage", "ivLoginLogo")
@@ -192,14 +326,14 @@ class LoginActivity : AppCompatActivity() {
         }
         val iv = targetIv ?: return
 
-        val newSize = dpToPx(138)
+        val newSize = dpToPx(146)
         val lp = iv.layoutParams
         if (lp != null) {
             lp.width = newSize
             lp.height = newSize
             if (lp is LinearLayout.LayoutParams) {
                 lp.gravity = Gravity.CENTER_HORIZONTAL
-                lp.bottomMargin = dpToPx(10)
+                lp.bottomMargin = dpToPx(8)
             }
             iv.layoutParams = lp
         }
@@ -226,86 +360,83 @@ class LoginActivity : AppCompatActivity() {
                 if (w <= 0f || h <= 0f) return
 
                 val cx = b.left + w * 0.5f
-                val cy = b.top + h * 0.48f
+                val cy = b.top + h * 0.47f
                 val u = minOf(w, h)
 
-                // 1. هالة ضوئية خلفية ناعمة
+                // 1. خلفية درع أزرق غائرة للخلف (Recessed Back Shield)
                 p.style = Paint.Style.FILL
                 p.shader = RadialGradient(
-                    cx, cy, u * 0.48f,
-                    intArrayOf(Color.argb(95, 56, 189, 248), Color.argb(0, 56, 189, 248)),
+                    cx, cy, u * 0.46f,
+                    intArrayOf(Color.argb(65, 37, 99, 235), Color.argb(0, 37, 99, 235)),
                     null, Shader.TileMode.CLAMP
                 )
-                canvas.drawCircle(cx, cy, u * 0.48f, p)
+                canvas.drawCircle(cx, cy, u * 0.46f, p)
                 p.shader = null
 
-                // 2. طبقات عمق 3D للدرع (Extrusion)
-                for (i in 7 downTo 1) {
-                    val dy = i * (u * 0.009f)
-                    val shieldDepth = buildShieldPath(cx, cy + dy, u * 0.43f)
-                    p.color = Color.rgb(6 + i * 2, 18 + i * 4, 48 + i * 8)
-                    canvas.drawPath(shieldDepth, p)
-                }
-
-                // 3. جسم الدرع الرئيسي بتدرج كحلي ملكي لامع
-                val mainShield = buildShieldPath(cx, cy, u * 0.43f)
+                val backShield = buildShieldPath(cx, cy - u * 0.03f, u * 0.37f)
                 p.shader = LinearGradient(
-                    cx - u * 0.3f, cy - u * 0.4f,
-                    cx + u * 0.3f, cy + u * 0.42f,
+                    cx, cy - u * 0.38f, cx, cy + u * 0.35f,
                     intArrayOf(
-                        Color.parseColor("#1D4ED8"),
-                        Color.parseColor("#0F296E"),
-                        Color.parseColor("#061338")
+                        Color.parseColor("#0B1E4A"),
+                        Color.parseColor("#173B8C"),
+                        Color.parseColor("#071330")
                     ),
                     null, Shader.TileMode.CLAMP
                 )
-                canvas.drawPath(mainShield, p)
+                canvas.drawPath(backShield, p)
                 p.shader = null
 
-                // 4. إطار ذهبي بارز ثلاثي الأبعاد حول الدرع
-                strokeP.strokeWidth = u * 0.036f
-                strokeP.shader = LinearGradient(
-                    cx, cy - u * 0.42f, cx, cy + u * 0.42f,
+                // ظل داخلي غائر على الدرع الخلفي لإعطاء إحساس بأن الدرع بعيد للخلف
+                strokeP.strokeWidth = u * 0.022f
+                strokeP.color = Color.argb(180, 59, 130, 246)
+                canvas.drawPath(backShield, strokeP)
+
+                // نجمة ذهبية صغيرة في أعلى الدرع الخلفي
+                draw3DStar(canvas, cx, cy - u * 0.28f, u * 0.055f)
+
+                // 2. قاعدة 3D بارزة للأمام تحمل مجسمات القوى البشرية (Foreground Podium)
+                val podiumRect = RectF(cx - u * 0.36f, cy + u * 0.25f, cx + u * 0.36f, cy + u * 0.36f)
+                p.color = Color.argb(130, 2, 6, 23)
+                canvas.drawOval(RectF(cx - u * 0.38f, cy + u * 0.30f, cx + u * 0.38f, cy + u * 0.42f), p)
+
+                p.shader = LinearGradient(
+                    podiumRect.left, podiumRect.top, podiumRect.right, podiumRect.bottom,
                     intArrayOf(
-                        Color.parseColor("#FEF08A"),
-                        Color.parseColor("#F59E0B"),
                         Color.parseColor("#92400E"),
-                        Color.parseColor("#FDE047")
+                        Color.parseColor("#F59E0B"),
+                        Color.parseColor("#FDE047"),
+                        Color.parseColor("#B45309")
                     ),
                     null, Shader.TileMode.CLAMP
                 )
-                canvas.drawPath(mainShield, strokeP)
-                strokeP.shader = null
-
-                // 5. حلقة داخلية سماوية مضيئة
-                val innerShield = buildShieldPath(cx, cy, u * 0.37f)
-                strokeP.strokeWidth = u * 0.012f
-                strokeP.color = Color.argb(140, 125, 211, 252)
-                canvas.drawPath(innerShield, strokeP)
-
-                // 6. لمعة زجاجية علوية (3D Glossy Highlight)
-                val gloss = Path().apply {
-                    moveTo(cx, cy - u * 0.36f)
-                    lineTo(cx + u * 0.28f, cy - u * 0.24f)
-                    quadTo(cx + u * 0.05f, cy - u * 0.05f, cx - u * 0.28f, cy - u * 0.14f)
-                    lineTo(cx - u * 0.28f, cy - u * 0.24f)
-                    close()
-                }
-                p.shader = LinearGradient(
-                    cx, cy - u * 0.36f, cx, cy - u * 0.05f,
-                    intArrayOf(Color.argb(95, 255, 255, 255), Color.argb(0, 255, 255, 255)),
-                    null, Shader.TileMode.CLAMP
-                )
-                canvas.drawPath(gloss, p)
+                canvas.drawRoundRect(podiumRect, u * 0.05f, u * 0.05f, p)
                 p.shader = null
 
-                // 7. مجسم القوة البشرية 3D (القائد في المنتصف + فردين على الجانبين)
-                drawPerson3D(canvas, cx - u * 0.155f, cy + u * 0.04f, u * 0.16f, isLeader = false)
-                drawPerson3D(canvas, cx + u * 0.155f, cy + u * 0.04f, u * 0.16f, isLeader = false)
-                drawPerson3D(canvas, cx, cy + u * 0.01f, u * 0.21f, isLeader = true)
+                // 3. بروز مجسمات القوى البشرية للأمام (بحجم أكبر وظلال ساقطة على الدرع الخلفي)
+                // الفرد الأيسر والأيمن في الطبقة الوسطى البارزة
+                drawPerson3D(
+                    canvas,
+                    px = cx - u * 0.22f,
+                    py = cy + u * 0.06f,
+                    scale = u * 0.22f,
+                    isLeader = false
+                )
+                drawPerson3D(
+                    canvas,
+                    px = cx + u * 0.22f,
+                    py = cy + u * 0.06f,
+                    scale = u * 0.22f,
+                    isLeader = false
+                )
 
-                // 8. نجمة قيادية ذهبية بارزة أعلى الدرع
-                draw3DStar(canvas, cx, cy - u * 0.25f, u * 0.075f)
+                // القائد في المقدمة الأمامية القصوى (الأكبر حجماً والأكثر بروزاً)
+                drawPerson3D(
+                    canvas,
+                    px = cx,
+                    py = cy + u * 0.03f,
+                    scale = u * 0.285f,
+                    isLeader = true
+                )
             }
 
             private fun buildShieldPath(cx: Float, cy: Float, r: Float): Path {
@@ -321,41 +452,74 @@ class LoginActivity : AppCompatActivity() {
             }
 
             private fun drawPerson3D(canvas: Canvas, px: Float, py: Float, scale: Float, isLeader: Boolean) {
-                // ظل خفيف للمجسم
-                p.color = Color.argb(110, 2, 6, 23)
-                canvas.drawCircle(px + scale * 0.08f, py - scale * 0.34f + scale * 0.08f, scale * 0.34f, p)
-
-                // الرأس بتدرج كروي 3D
-                p.shader = RadialGradient(
-                    px - scale * 0.10f, py - scale * 0.44f, scale * 0.45f,
-                    if (isLeader) {
-                        intArrayOf(Color.parseColor("#FEF9C3"), Color.parseColor("#FBBF24"), Color.parseColor("#B45309"))
-                    } else {
-                        intArrayOf(Color.parseColor("#E0F2FE"), Color.parseColor("#38BDF8"), Color.parseColor("#0369A1"))
-                    },
-                    null, Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(px, py - scale * 0.35f, scale * 0.34f, p)
-                p.shader = null
-
-                // الكتفين والجذع بتدرج 3D
                 val torso = Path().apply {
-                    moveTo(px - scale * 0.68f, py + scale * 0.65f)
-                    quadTo(px - scale * 0.64f, py + scale * 0.04f, px, py + scale * 0.04f)
-                    quadTo(px + scale * 0.64f, py + scale * 0.04f, px + scale * 0.68f, py + scale * 0.65f)
+                    moveTo(px - scale * 0.74f, py + scale * 0.76f)
+                    quadTo(px - scale * 0.70f, py + scale * 0.04f, px, py + scale * 0.04f)
+                    quadTo(px + scale * 0.70f, py + scale * 0.04f, px + scale * 0.74f, py + scale * 0.76f)
                     close()
                 }
+
+                // ظل إسقاطي عميق على الدرع الخلفي لفصل المجسم للأمام (Pop-out Shadow)
+                p.color = Color.argb(175, 2, 6, 23)
+                canvas.save()
+                canvas.translate(scale * 0.08f, scale * 0.12f)
+                canvas.drawCircle(px, py - scale * 0.36f, scale * 0.36f, p)
+                canvas.drawPath(torso, p)
+                canvas.restore()
+
+                // عمق 3D للجذع
+                p.color = if (isLeader) Color.parseColor("#78350F") else Color.parseColor("#082F49")
+                canvas.save()
+                canvas.translate(0f, scale * 0.05f)
+                canvas.drawPath(torso, p)
+                canvas.restore()
+
+                // الجذع الأمامي بتدرج ثلاثي الأبعاد لامع
                 p.shader = LinearGradient(
-                    px - scale * 0.5f, py + scale * 0.04f,
-                    px + scale * 0.5f, py + scale * 0.65f,
+                    px - scale * 0.65f, py + scale * 0.02f,
+                    px + scale * 0.65f, py + scale * 0.76f,
                     if (isLeader) {
-                        intArrayOf(Color.parseColor("#FDE047"), Color.parseColor("#D97706"), Color.parseColor("#78350F"))
+                        intArrayOf(
+                            Color.parseColor("#FEF08A"),
+                            Color.parseColor("#F59E0B"),
+                            Color.parseColor("#B45309")
+                        )
                     } else {
-                        intArrayOf(Color.parseColor("#7DD3FC"), Color.parseColor("#0284C7"), Color.parseColor("#0C4A6E"))
+                        intArrayOf(
+                            Color.parseColor("#BAE6FD"),
+                            Color.parseColor("#0284C7"),
+                            Color.parseColor("#0C4A6E")
+                        )
                     },
                     null, Shader.TileMode.CLAMP
                 )
                 canvas.drawPath(torso, p)
+                p.shader = null
+
+                // حافة إضاءة علوية على الكتفين (Rim Light)
+                strokeP.strokeWidth = scale * 0.045f
+                strokeP.color = if (isLeader) Color.parseColor("#FFFBEB") else Color.parseColor("#E0F2FE")
+                canvas.drawPath(torso, strokeP)
+
+                // الرأس الكروي 3D مع لمعة إضاءة
+                p.shader = RadialGradient(
+                    px - scale * 0.12f, py - scale * 0.48f, scale * 0.48f,
+                    if (isLeader) {
+                        intArrayOf(
+                            Color.parseColor("#FFFBEB"),
+                            Color.parseColor("#FBBF24"),
+                            Color.parseColor("#92400E")
+                        )
+                    } else {
+                        intArrayOf(
+                            Color.parseColor("#F0F9FF"),
+                            Color.parseColor("#38BDF8"),
+                            Color.parseColor("#075985")
+                        )
+                    },
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(px, py - scale * 0.37f, scale * 0.35f, p)
                 p.shader = null
             }
 
@@ -370,12 +534,6 @@ class LoginActivity : AppCompatActivity() {
                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 path.close()
-
-                p.color = Color.parseColor("#78350F")
-                canvas.save()
-                canvas.translate(radius * 0.12f, radius * 0.15f)
-                canvas.drawPath(path, p)
-                canvas.restore()
 
                 p.shader = LinearGradient(
                     cx, cy - radius, cx, cy + radius,
@@ -402,8 +560,48 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * إعادة تصميم عنوان التطبيق "نظام إدارة القوى البشرية" بخط 3D احترافي وجذاب
+     * تحميل الخط المطلوب (andlso / PTBLDMRR / hacen-samra-It / SPBLDJUT_0) وتطبيق تصميم 3D كوفي/معدني جذاب
      */
+    private fun loadPreferredTitleTypeface(): Typeface {
+        val candidateNames = listOf(
+            "ptbldmrr",
+            "hacen_samra_it",
+            "hacen-samra-it",
+            "spbldjut_0",
+            "andlso"
+        )
+
+        // 1. البحث في مجلد res/font
+        for (name in candidateNames) {
+            val resId = resources.getIdentifier(name, "font", packageName)
+            if (resId != 0) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        return resources.getFont(resId)
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // 2. البحث في مجلد assets/fonts أو assets مباشرة
+        val assetFiles = listOf(
+            "PTBLDMRR.ttf", "PTBLDMRR.TTF", "fonts/PTBLDMRR.ttf",
+            "hacen-samra-It.ttf", "hacen-samra-It.otf", "fonts/hacen-samra-It.ttf",
+            "SPBLDJUT_0.ttf", "SPBLDJUT_0.TTF", "fonts/SPBLDJUT_0.ttf",
+            "andlso.ttf", "andlso.TTF", "fonts/andlso.ttf"
+        )
+        for (path in assetFiles) {
+            try {
+                return Typeface.createFromAsset(assets, path)
+            } catch (_: Exception) {
+            }
+        }
+
+        // 3. خط كوفي هندسي عريض احتياطي من النظام في حال عدم وجود ملف الخط في assets/font
+        return Typeface.create("sans-serif-black", Typeface.BOLD)
+    }
+
     private fun upgradeAppTitleTo3D(root: View?) {
         val titleIds = listOf("tvAppTitle", "tvTitle", "tvLoginTitle", "appTitle")
         var targetTv: TextView? = null
@@ -424,10 +622,11 @@ class LoginActivity : AppCompatActivity() {
 
         parent.removeView(tv)
 
-        val title3D = ThreeDArabicTitleView(this, "نظام إدارة القوى البشرية").apply {
+        val customTf = loadPreferredTitleTypeface()
+        val title3D = ThreeDArabicTitleView(this, "نظام إدارة القوى البشرية", customTf).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dpToPx(64)
+                dpToPx(68)
             ).apply {
                 topMargin = oldLp?.topMargin ?: dpToPx(2)
                 bottomMargin = oldLp?.bottomMargin ?: dpToPx(14)
@@ -436,35 +635,38 @@ class LoginActivity : AppCompatActivity() {
         parent.addView(title3D, idx)
     }
 
-    private class ThreeDArabicTitleView(context: Context, private val titleText: String) : View(context) {
+    private class ThreeDArabicTitleView(
+        context: Context,
+        private val titleText: String,
+        private val titleTypeface: Typeface
+    ) : View(context) {
         private val density = resources.displayMetrics.density
-        private val boldTypeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
 
         private val extrudePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = boldTypeface
+            typeface = titleTypeface
         }
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = boldTypeface
+            typeface = titleTypeface
             style = Paint.Style.STROKE
             strokeJoin = Paint.Join.ROUND
         }
         private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = boldTypeface
+            typeface = titleTypeface
         }
         private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
-            typeface = boldTypeface
-            color = Color.argb(190, 255, 255, 255)
+            typeface = titleTypeface
+            color = Color.argb(210, 255, 255, 255)
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (width <= 0 || height <= 0) return
 
-            var textSizePx = 27f * density
+            var textSizePx = 28f * density
             facePaint.textSize = textSizePx
             val maxW = width * 0.94f
             val measured = facePaint.measureText(titleText)
@@ -483,32 +685,32 @@ class LoginActivity : AppCompatActivity() {
             val baseline = (height / 2f) - ((fm.ascent + fm.descent) / 2f)
 
             // 1. ظل عميق لإبراز المجسم
-            extrudePaint.setShadowLayer(12f * density, 0f, 6f * density, Color.argb(160, 8, 20, 52))
-            extrudePaint.color = Color.parseColor("#081636")
-            canvas.drawText(titleText, cx + 3.2f * density, baseline + 4.2f * density, extrudePaint)
+            extrudePaint.setShadowLayer(12f * density, 0f, 6f * density, Color.argb(170, 6, 16, 42))
+            extrudePaint.color = Color.parseColor("#06122E")
+            canvas.drawText(titleText, cx + 3.4f * density, baseline + 4.4f * density, extrudePaint)
             extrudePaint.clearShadowLayer()
 
-            // 2. طبقات البثق ثلاثي الأبعاد (3D Extrusion) باللون الكحلي-الأزرق الملكي
+            // 2. طبقات بثق 3D بتدرج برونزي-كحلي فخم
             val layers = 8
             for (i in layers downTo 1) {
                 val ratio = i.toFloat() / layers.toFloat()
-                val dx = i * 0.35f * density
-                val dy = i * 0.45f * density
-                val r = (12 + (25 * (1f - ratio))).toInt()
-                val g = (38 + (65 * (1f - ratio))).toInt()
-                val b = (98 + (95 * (1f - ratio))).toInt()
+                val dx = i * 0.36f * density
+                val dy = i * 0.46f * density
+                val r = (14 + (32 * (1f - ratio))).toInt()
+                val g = (34 + (58 * (1f - ratio))).toInt()
+                val b = (86 + (96 * (1f - ratio))).toInt()
                 extrudePaint.color = Color.rgb(r, g, b)
                 canvas.drawText(titleText, cx + dx, baseline + dy, extrudePaint)
             }
 
             // 3. إطار تحديد خارجي
-            strokePaint.color = Color.parseColor("#0A1F4D")
+            strokePaint.color = Color.parseColor("#0B2252")
             canvas.drawText(titleText, cx, baseline, strokePaint)
 
             // 4. لمعة حافة علوية بيضاء
-            canvas.drawText(titleText, cx - 0.5f * density, baseline - 0.7f * density, rimPaint)
+            canvas.drawText(titleText, cx - 0.5f * density, baseline - 0.75f * density, rimPaint)
 
-            // 5. واجهة الخط الأمامية بتدرج معدني فخم (أزرق سماوي متوهج + لمسة ذهبية)
+            // 5. الواجهة الأمامية بتدرج ذهبي-سماوي ملكي ساطع
             facePaint.shader = LinearGradient(
                 0f,
                 baseline + fm.ascent,
@@ -516,11 +718,11 @@ class LoginActivity : AppCompatActivity() {
                 baseline + fm.descent,
                 intArrayOf(
                     Color.parseColor("#FFFFFF"),
-                    Color.parseColor("#BAE6FD"),
-                    Color.parseColor("#0284C7"),
-                    Color.parseColor("#38BDF8")
+                    Color.parseColor("#FEF08A"),
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#0284C7")
                 ),
-                floatArrayOf(0f, 0.38f, 0.72f, 1f),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawText(titleText, cx, baseline, facePaint)
@@ -533,9 +735,6 @@ class LoginActivity : AppCompatActivity() {
         biometricCancellationSignal = null
     }
 
-    /**
-     * وضع زر البصمة تحت زر تغيير اسم المستخدم وكلمة المرور مباشرة
-     */
     private fun placeBiometricButtonBelowChangeCredentials() {
         btnFingerprint = createFingerprintButton()
         btnFingerprint.layoutParams = LinearLayout.LayoutParams(
