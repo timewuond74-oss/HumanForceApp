@@ -102,23 +102,19 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun resolveAndlsoTypeface(): Typeface {
-        try {
-            ResourcesCompat.getFont(this, R.font.andlso)?.let { return it }
-        } catch (_: Exception) {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                return resources.getFont(R.font.andlso)
-            } catch (_: Exception) {}
-        }
-
-        val fontNames = listOf("andlso", "andalus", "al_andalus")
-        for (name in fontNames) {
+    private fun resolveElgharibTypeface(): Typeface {
+        val candidateNames = listOf("elgharibbt_bold", "elgharibbtbold", "elgharib", "elgharib_bold")
+        for (name in candidateNames) {
             val resId = resources.getIdentifier(name, "font", packageName)
             if (resId != 0) {
                 try {
                     ResourcesCompat.getFont(this, resId)?.let { return it }
                 } catch (_: Exception) {}
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    try {
+                        return resources.getFont(resId)
+                    } catch (_: Exception) {}
+                }
             }
         }
 
@@ -126,8 +122,7 @@ class LoginActivity : AppCompatActivity() {
             try {
                 val files = assets.list(folder) ?: continue
                 val match = files.firstOrNull {
-                    val base = it.substringBeforeLast(".").lowercase()
-                    base.contains("andlso") || base.contains("andalus")
+                    it.substringBeforeLast(".").lowercase().contains("elgharib")
                 }
                 if (match != null) {
                     val fullPath = if (folder.isEmpty()) match else "$folder/$match"
@@ -180,16 +175,16 @@ class LoginActivity : AppCompatActivity() {
                     ?: "نظام إدارة القوى البشرية"
                 parent.removeView(titleView)
 
-                val andlsoTypeface = resolveAndlsoTypeface()
-                val threeDTitle = ThreeDAndlsoTitleView(this, targetText, andlsoTypeface).apply {
+                val elgharibTypeface = resolveElgharibTypeface()
+                val threeDTitle = ThreeDElgharibTitleView(this, targetText, elgharibTypeface).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        dpToPx(82)
+                        dpToPx(88)
                     ).apply {
-                        topMargin = oldLp?.topMargin ?: dpToPx(4)
-                        bottomMargin = oldLp?.bottomMargin ?: dpToPx(10)
-                        marginStart = dpToPx(6)
-                        marginEnd = dpToPx(6)
+                        topMargin = oldLp?.topMargin ?: dpToPx(2)
+                        bottomMargin = oldLp?.bottomMargin ?: dpToPx(8)
+                        marginStart = dpToPx(4)
+                        marginEnd = dpToPx(4)
                     }
                 }
                 parent.addView(threeDTitle, idx)
@@ -516,18 +511,21 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * رسم عنوان التطبيق بخط الأندلس (R.font.andlso) بتصميم 3D ذهبي-ملكي باستخدام StaticLayout للحفاظ على اتصال الحروف العربية بدقة تامة
+     * رسم عنوان التطبيق بخط الغريب العريض (elgharibbt_bold) بتصميم 3D ذهبي-ملكي بارز وجذاب
      */
-    private class ThreeDAndlsoTitleView(
+    private class ThreeDElgharibTitleView(
         context: Context,
         private val titleText: String,
-        private val andlsoTypeface: Typeface
+        private val elgharibTypeface: Typeface
     ) : View(context) {
         private val density = resources.displayMetrics.density
 
+        init {
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
+        }
+
         private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = andlsoTypeface
-            isFakeBoldText = true
+            typeface = elgharibTypeface
             isSubpixelText = true
             isLinearText = true
         }
@@ -549,7 +547,7 @@ class LoginActivity : AppCompatActivity() {
             super.onDraw(canvas)
             if (width <= 0 || height <= 0) return
 
-            var textSizePx = 36f * density
+            var textSizePx = 38f * density
             textPaint.textSize = textSizePx
             val maxW = width * 0.94f
             val measured = textPaint.measureText(titleText)
@@ -561,26 +559,26 @@ class LoginActivity : AppCompatActivity() {
             val layout = buildLayout(width)
             val startY = ((height - layout.height) / 2f).coerceAtLeast(2f * density)
 
-            // 1. ظل إسقاطي عميق خلف النص
+            // 1. هالة ضوئية خلفية وظل إسقاطي ثلاثي الأبعاد
             canvas.save()
-            canvas.translate(2.6f * density, startY + 5.2f * density)
+            canvas.translate(3.0f * density, startY + 5.8f * density)
             textPaint.style = Paint.Style.FILL
             textPaint.shader = null
             textPaint.color = Color.parseColor("#020617")
-            textPaint.setShadowLayer(14f * density, 0f, 6f * density, Color.argb(225, 2, 6, 23))
+            textPaint.setShadowLayer(15f * density, 0f, 5f * density, Color.argb(235, 2, 6, 23))
             layout.draw(canvas)
             textPaint.clearShadowLayer()
             canvas.restore()
 
-            // 2. طبقات البثق ثلاثي الأبعاد بتدرج كحلي-برونزي ملكي (10 طبقات)
-            val layers = 10
+            // 2. طبقات البثق ثلاثي الأبعاد العميقة بتدرج كحلي-ذهبي برونزي (12 طبقة)
+            val layers = 12
             for (i in layers downTo 1) {
                 val ratio = i.toFloat() / layers.toFloat()
                 val dx = i * 0.28f * density
-                val dy = i * 0.45f * density
-                val r = (12 + (58 * (1f - ratio))).toInt()
-                val g = (25 + (68 * (1f - ratio))).toInt()
-                val b = (68 + (82 * (1f - ratio))).toInt()
+                val dy = i * 0.46f * density
+                val r = (18 + (95 * (1f - ratio))).toInt()
+                val g = (30 + (62 * (1f - ratio))).toInt()
+                val b = (78 + (28 * (1f - ratio))).toInt()
 
                 canvas.save()
                 canvas.translate(dx, startY + dy)
@@ -591,28 +589,28 @@ class LoginActivity : AppCompatActivity() {
                 canvas.restore()
             }
 
-            // 3. إطار تحديد خارجي داكن لإبراز انحناءات وزخارف خط الأندلس
+            // 3. إطار تحديد خارجي كحلي داكن لإبراز تفاصيل خط الغريب
             canvas.save()
             canvas.translate(0f, startY)
             textPaint.style = Paint.Style.STROKE
             textPaint.strokeJoin = Paint.Join.ROUND
             textPaint.strokeCap = Paint.Cap.ROUND
-            textPaint.strokeWidth = 2.4f * density
+            textPaint.strokeWidth = 2.6f * density
             textPaint.shader = null
-            textPaint.color = Color.parseColor("#071942")
+            textPaint.color = Color.parseColor("#06163A")
             layout.draw(canvas)
             canvas.restore()
 
-            // 4. لمعة حافة علوية (Top Specular Bevel)
+            // 4. لمعة حافة علوية ساطعة (Top Specular Bevel)
             canvas.save()
-            canvas.translate(-0.65f * density, startY - 0.85f * density)
+            canvas.translate(-0.75f * density, startY - 0.95f * density)
             textPaint.style = Paint.Style.FILL
             textPaint.shader = null
-            textPaint.color = Color.argb(220, 255, 251, 235)
+            textPaint.color = Color.argb(230, 255, 251, 235)
             layout.draw(canvas)
             canvas.restore()
 
-            // 5. الواجهة الأمامية المعدنية الفخمة بخط الأندلس (أبيض ناصع -> ذهبي ملكي -> سماوي ساطع -> ذهبي دافئ)
+            // 5. الواجهة الأمامية المعدنية الفخمة بخط الغريب (أبيض ناصع -> ذهبي لامع -> سماوي ملكي -> ذهبي دافئ)
             canvas.save()
             canvas.translate(0f, startY)
             textPaint.style = Paint.Style.FILL
@@ -623,11 +621,11 @@ class LoginActivity : AppCompatActivity() {
                 layout.height.toFloat().coerceAtLeast(1f),
                 intArrayOf(
                     Color.parseColor("#FFFFFF"),
-                    Color.parseColor("#FEF08A"),
+                    Color.parseColor("#FDE047"),
                     Color.parseColor("#38BDF8"),
-                    Color.parseColor("#F59E0B")
+                    Color.parseColor("#D97706")
                 ),
-                floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                floatArrayOf(0f, 0.34f, 0.70f, 1f),
                 Shader.TileMode.CLAMP
             )
             layout.draw(canvas)
