@@ -100,32 +100,31 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun resolveAndlsoTypeface(): Typeface {
-        val fontNames = listOf(
-            "andlso", "andalus", "al_andalus", "ANDLSO", "Andalus"
-        )
+        val exactId = R.font.andlso
+        try {
+            ResourcesCompat.getFont(this, exactId)?.let { return it }
+        } catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                return resources.getFont(exactId)
+            } catch (_: Exception) {}
+        }
 
-        // 1. البحث في res/font باستخدام ResourcesCompat أولاً ثم resources.getFont
+        val fontNames = listOf("andlso", "andalus", "al_andalus")
         for (name in fontNames) {
-            val resId = resources.getIdentifier(name.lowercase(), "font", packageName)
+            val resId = resources.getIdentifier(name, "font", packageName)
             if (resId != 0) {
                 try {
                     ResourcesCompat.getFont(this, resId)?.let { return it }
                 } catch (_: Exception) {}
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    try {
-                        return resources.getFont(resId)
-                    } catch (_: Exception) {}
-                }
             }
         }
 
-        // 2. البحث في مجلد assets و assets/fonts بأي امتداد خط
-        val assetFolders = listOf("", "fonts")
-        for (folder in assetFolders) {
+        for (folder in listOf("", "fonts")) {
             try {
                 val files = assets.list(folder) ?: continue
-                val match = files.firstOrNull { fileName ->
-                    val base = fileName.substringBeforeLast(".").lowercase()
+                val match = files.firstOrNull {
+                    val base = it.substringBeforeLast(".").lowercase()
                     base.contains("andlso") || base.contains("andalus")
                 }
                 if (match != null) {
@@ -135,7 +134,6 @@ class LoginActivity : AppCompatActivity() {
             } catch (_: Exception) {}
         }
 
-        // 3. خط احتياطي يدعم العربية بوضوح إذا لم يُنسخ ملف الخط إلى المشروع بعد
         return Typeface.create(Typeface.SERIF, Typeface.BOLD)
     }
 
@@ -182,7 +180,7 @@ class LoginActivity : AppCompatActivity() {
                 val threeDTitle = ThreeDAndlsoTitleView(this, "نظام إدارة القوى البشرية", andlsoTypeface).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        dpToPx(72)
+                        dpToPx(76)
                     ).apply {
                         topMargin = oldLp?.topMargin ?: dpToPx(4)
                         bottomMargin = oldLp?.bottomMargin ?: dpToPx(10)
@@ -514,7 +512,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * رسم عنوان التطبيق بخط الأندلس (andlso.ttf) بتصميم 3D ذهبي-ملكي فخم
+     * رسم عنوان التطبيق بخط الأندلس (R.font.andlso) بتصميم 3D ذهبي-ملكي احترافي وجذاب
      */
     private class ThreeDAndlsoTitleView(
         context: Context,
@@ -544,7 +542,7 @@ class LoginActivity : AppCompatActivity() {
             textAlign = Paint.Align.CENTER
             typeface = andlsoTypeface
             isFakeBoldText = true
-            color = Color.argb(190, 255, 251, 235)
+            color = Color.argb(215, 255, 251, 235)
         }
         private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
@@ -556,7 +554,7 @@ class LoginActivity : AppCompatActivity() {
             super.onDraw(canvas)
             if (width <= 0 || height <= 0) return
 
-            var textSizePx = 33f * density
+            var textSizePx = 35f * density
             facePaint.textSize = textSizePx
             val maxW = width * 0.95f
             val measured = facePaint.measureText(titleText)
@@ -569,39 +567,39 @@ class LoginActivity : AppCompatActivity() {
             outlinePaint.textSize = textSizePx
             bevelPaint.textSize = textSizePx
             facePaint.textSize = textSizePx
-            outlinePaint.strokeWidth = 2.0f * density
+            outlinePaint.strokeWidth = 2.2f * density
 
             val cx = width / 2f
             val fm = facePaint.fontMetrics
             val baseline = (height / 2f) - ((fm.ascent + fm.descent) / 2f)
 
-            // 1. ظل إسقاطي ناعم خلف المجسم
-            shadowPaint.setShadowLayer(12f * density, 0f, 6f * density, Color.argb(210, 2, 6, 23))
+            // 1. ظل إسقاطي ثلاثي الأبعاد ناعم خلف النص
+            shadowPaint.setShadowLayer(14f * density, 0f, 6.5f * density, Color.argb(220, 2, 6, 23))
             shadowPaint.color = Color.parseColor("#020617")
-            canvas.drawText(titleText, cx + 2.5f * density, baseline + 4.5f * density, shadowPaint)
+            canvas.drawText(titleText, cx + 2.8f * density, baseline + 5.0f * density, shadowPaint)
             shadowPaint.clearShadowLayer()
 
-            // 2. طبقات البثق ثلاثي الأبعاد بتدرج كحلي-برونزي عميق
-            val layers = 8
+            // 2. طبقات البثق ثلاثي الأبعاد بتدرج كحلي-ذهبي برونزي عميق (9 طبقات)
+            val layers = 9
             for (i in layers downTo 1) {
                 val ratio = i.toFloat() / layers.toFloat()
                 val dx = i * 0.30f * density
-                val dy = i * 0.46f * density
-                val r = (12 + (38 * (1f - ratio))).toInt()
-                val g = (26 + (54 * (1f - ratio))).toInt()
-                val b = (68 + (85 * (1f - ratio))).toInt()
+                val dy = i * 0.48f * density
+                val r = (14 + (54 * (1f - ratio))).toInt()
+                val g = (28 + (66 * (1f - ratio))).toInt()
+                val b = (72 + (88 * (1f - ratio))).toInt()
                 extrudePaint.color = Color.rgb(r, g, b)
                 canvas.drawText(titleText, cx + dx, baseline + dy, extrudePaint)
             }
 
-            // 3. إطار تحديد خارجي داكن لإبراز انحناءات خط الأندلس
-            outlinePaint.color = Color.parseColor("#081B4B")
+            // 3. إطار تحديد خارجي داكن لإبراز انحناءات وزخارف خط الأندلس
+            outlinePaint.color = Color.parseColor("#071942")
             canvas.drawText(titleText, cx, baseline, outlinePaint)
 
-            // 4. لمعة حافة علوية (Top Bevel Highlight)
-            canvas.drawText(titleText, cx - 0.6f * density, baseline - 0.8f * density, bevelPaint)
+            // 4. لمعة حافة علوية (Top Specular Bevel)
+            canvas.drawText(titleText, cx - 0.7f * density, baseline - 0.9f * density, bevelPaint)
 
-            // 5. الواجهة الأمامية بتدرج ذهبي-فضي أندلسي فخم
+            // 5. الواجهة الأمامية المعدنية المتدرجة (أبيض ناصع -> ذهبي لامع -> سماوي ملكي -> ذهبي دافئ)
             facePaint.shader = LinearGradient(
                 0f,
                 baseline + fm.ascent,
@@ -613,7 +611,7 @@ class LoginActivity : AppCompatActivity() {
                     Color.parseColor("#38BDF8"),
                     Color.parseColor("#F59E0B")
                 ),
-                floatArrayOf(0f, 0.36f, 0.72f, 1f),
+                floatArrayOf(0f, 0.34f, 0.70f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawText(titleText, cx, baseline, facePaint)
